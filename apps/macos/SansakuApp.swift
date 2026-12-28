@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 
 @main struct SansakuApp: App {
+    @State private var updater = AppUpdater()
     @State private var connection = Connection()
     @State private var didRestore = false
 
@@ -19,6 +20,10 @@ import WebKit
             }
         }
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("アップデートを確認…") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+            }
             CommandGroup(after: .newItem) {
                 Button("一覧を読み直す") { Task { await connection.model?.reload() } }
                     .keyboardShortcut("r", modifiers: .command)

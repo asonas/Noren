@@ -13,6 +13,9 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     ENABLE_APP_SANDBOX: NO
 packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.1
   SansakuCore:
     path: core
 targets:
@@ -22,11 +25,18 @@ targets:
     sources:
       - path: apps/shared
       - path: apps/macos
-        excludes: [Sansaku.icon]
+        excludes: [Sansaku.icon, ThirdPartyNotices.txt]
       - path: apps/macos/Sansaku.icon
         type: file
         buildPhase: resources
+      - path: apps/macos/ThirdPartyNotices.txt
+        type: file
+        buildPhase: resources
+    configFiles:
+      Debug: apps/macos/Version.xcconfig
+      Release: apps/macos/Version.xcconfig
     dependencies:
+      - package: Sparkle
       - package: SansakuCore
         product: KonpeitoAPI
       - package: SansakuCore
@@ -35,12 +45,17 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: as.ason.Sansaku
         ASSETCATALOG_COMPILER_APPICON_NAME: Sansaku
-        MARKETING_VERSION: 0.1.0
-        CURRENT_PROJECT_VERSION: 1
+        UPDATE_FEED_URL: https://github.com/asonas/Sansaku/releases/latest/download/appcast.xml
+        UPDATE_PUBLIC_KEY: 5p2BCQfe4+3DfpNOjxtApB8vO7mcpzTKAJmAkhrljZw=
     info:
       path: apps/macos/Info.plist
       properties:
         CFBundleDisplayName: Sansaku
+        LSApplicationCategoryType: public.app-category.news
+        SUFeedURL: $(UPDATE_FEED_URL)
+        SUPublicEDKey: $(UPDATE_PUBLIC_KEY)
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSAppTransportSecurity:
