@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+build/
+
+# Generated from project.yml by xcodegen
+*.xcodeproj
+
+.worktrees/
