@@ -1,0 +1,90 @@
+import Foundation
+import Observation
+import KonpeitoAPI
+import ReaderCore
+
+func connectionMessage(_ error: Error) -> String {
+    switch error as? KonpeitoError {
+    case .authentication: return "アクセストークンが正しくありません"
+    case .rateLimited: return "アクセスが多すぎます。しばらく待ってください"
+    case .connection: return "konpeito につながりません"
+    default: return "konpeito の応答を読み取れません"
+    }
+}
+
+@MainActor @Observable final class Connection {
+    var model: ReaderModel?
+    var urlText = UserDefaults.standard.string(forKey: "konpeitoURL") ?? ""
+    var tokenText = ""
+    var message: String?
+    var isConnecting = false
+    var hasSavedToken = false
+    var hasSavedConnection = UserDefaults.standard.string(forKey: "konpeitoURL") != nil
+    private let tokens = KonpeitoTokenStore()
+    private var revision = 0
+
+    func refreshSavedToken() {
+        guard let server = try? KonpeitoServer(urlText) else { hasSavedToken = false; return }
+        hasSavedToken = (try? tokens.hasToken(for: server)) ?? false
+    }
+
+    func restore() async {
+        refreshSavedToken()
+        if hasSavedToken { await connect() }
+    }
+
+    func connect() async {
+        guard !isConnecting else { return }
+        let server: KonpeitoServer
+        do { server = try KonpeitoServer(urlText) }
+        catch { message = "konpeito の URL を確認してください"; return }
+        let token: String
+        do {
+            let entered = tokenText.trimmingCharacters(in: .whitespacesAndNewlines)
+            token = entered.isEmpty ? (try tokens.load(for: server) ?? "") : entered
+        } catch { message = "保存済みのトークンを読み取れません"; return }
+        guard !token.isEmpty else {
+            message = "アクセストークンを入力してください"
+            return
+        }
+        guard token.unicodeScalars.allSatisfy({ $0.value >= 0x21 && $0.value <= 0x7e }) else {
+            message = "アクセストークンに使えない文字があります"
+            return
+        }
+        isConnecting = true
+        message = nil
+        revision += 1
+        let ticket = revision
+        defer { isConnecting = false }
+        let client = KonpeitoClient(server: server, token: token)
+        do {
+            let bootstrap = try await client.bootstrap()
+            guard ticket == revision else { return }
+            try tokens.save(token, for: server)
+            UserDefaults.standard.set(server.origin.absoluteString, forKey: "konpeitoURL")
+            hasSavedConnection = true
+            urlText = server.origin.absoluteString
+            tokenText = ""
+            hasSavedToken = true
+            let reader = ReaderModel(client: client, bootstrap: bootstrap)
+            model = reader
+            await reader.select(.all)
+        } catch { if ticket == revision { message = connectionMessage(error) } }
+    }
+
+    func forget() {
+        revision += 1
+        do {
+            if let saved = UserDefaults.standard.string(forKey: "konpeitoURL") {
+                try tokens.delete(for: KonpeitoServer(saved))
+            }
+            UserDefaults.standard.removeObject(forKey: "konpeitoURL")
+            hasSavedConnection = false
+            model = nil
+            urlText = ""
+            tokenText = ""
+            hasSavedToken = false
+            message = nil
+        } catch { message = "接続を消せませんでした" }
+    }
+}

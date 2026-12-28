@@ -15,13 +15,20 @@
 
 ## 作り方
 
-段階 0 の `SansakuLoginCheck` は、内蔵ブラウザのログインが終了後も残るかを手で確認するアプリ。macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
+macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
+`Sansaku` は konpeito の未読を選んで元のページを読むアプリ。既読や星、閲覧記録は書かない。
+`SansakuLoginCheck` は、内蔵ブラウザのログインが終了後も残るかを手で確認する段階 0 のアプリ。
 
 - `mise run generate`: Xcode プロジェクトを生成する。
+- `mise run build:sansaku`: Sansaku の Release を `build/` に作る。
 - `mise run build:login-check`: Release を `build/` に作る。
 - `mise run test:shared`: URL 入力とサイトデータ削除のテストを実行する。
+- `mise run test:core`: API と一覧モデル、Keychain のテストを実行する。
+- `mise run test:konpeito`: 手元の konpeito のコピーを起動して core をテストする。既定の参照元は `~/ghq/github.com/shikakun/konpeito`。依存関係をインストール済みのコピーを用意し、別の場所なら `KONPEITO_SOURCE` で指定する。DB は `build/local-konpeito` 内に作り直す。
 - `mise run check:login-persistence`: localhost だけで、通常終了と強制終了を各 3 回確認する。試行ごとに一時ホームを使い、終了時に片付ける。
 
 `build/derived.noindex/Build/Products/Release/SansakuLoginCheck.app` を開き、自分で note.com にログインして、通常終了、強制終了、Mac の再起動の後にログインが残るかを確認する。自動確認は Mac の再起動や note.com のログインそのものを検証しない。開始 URL は実行ファイルへの `-startURL <url>` でも指定できる。
 
-`apps/shared` は本体でも使うブラウザと URL 変換、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト、`scripts` はローカルの永続化確認を置く。`project.yml` からプロジェクトと Info.plist を生成し、Info.plist は管理対象にする。
+`apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito と永続化確認に使う。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
+
+Sansaku は最初に接続先とアクセストークンを設定する。あとから Command+, で変更できる。`j` と `k` で記事を選び、`r` または Command+R で一覧を読み直す。両アプリのサイトログインの保存先は別々。

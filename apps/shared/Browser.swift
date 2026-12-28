@@ -13,13 +13,44 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var message: String?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     private let dataStore: WKWebsiteDataStore
+    @ObservationIgnored private var inputTrackers: [ObjectIdentifier: WebInputFocus] = [:]
+    var isEditing: Bool { pages.last.flatMap { inputTrackers[ObjectIdentifier($0)] }?.isEditing ?? false }
 
     init(dataStore: WKWebsiteDataStore) {
         self.dataStore = dataStore
         super.init()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
-        append(WKWebView(frame: .zero, configuration: configuration))
+        let tracker = WebInputFocus()
+        tracker.install(on: configuration.userContentController)
+        let page = WKWebView(frame: .zero, configuration: configuration)
+        inputTrackers[ObjectIdentifier(page)] = tracker
+        append(page)
+    }
+
+    func openArticle(_ url: URL) {
+        discardPages()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = dataStore
+        let tracker = WebInputFocus()
+        tracker.install(on: configuration.userContentController)
+        let page = WKWebView(frame: .zero, configuration: configuration)
+        inputTrackers[ObjectIdentifier(page)] = tracker
+        append(page)
+        load(url)
+    }
+
+    func discardPages() {
+        for page in pages { page.stopLoading() }
+        observations.removeAll()
+        pages.removeAll()
+        inputTrackers.removeAll()
+        url = nil
+        title = ""
+        message = nil
+        isLoading = false
+        canGoBack = false
+        canGoForward = false
     }
 
     private func append(_ page: WKWebView) {
@@ -71,7 +102,11 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        configuration.userContentController = WKUserContentController()
+        let tracker = WebInputFocus()
+        tracker.install(on: configuration.userContentController)
         let page = WKWebView(frame: .zero, configuration: configuration)
+        inputTrackers[ObjectIdentifier(page)] = tracker
         append(page)
         return page
     }
@@ -79,6 +114,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webViewDidClose(_ webView: WKWebView) {
         guard webView !== pages.first, let index = pages.firstIndex(of: webView) else { return }
         pages.remove(at: index)
+        inputTrackers.removeValue(forKey: ObjectIdentifier(webView))
+        pages.last.flatMap { inputTrackers[ObjectIdentifier($0)] }?.reset()
         observeTopPage()
     }
 
@@ -107,6 +144,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        inputTrackers[ObjectIdentifier(webView)]?.reset()
         if webView === pages.last { message = nil }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -120,7 +158,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard page === pages.last,
               !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled),
               !(error.domain == "WebKitErrorDomain" && error.code == 102) else { return }
-        message = error.localizedDescription.components(separatedBy: .newlines).joined(separator: " ")
+        message = browserErrorMessage(domain: error.domain, code: error.code)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
 

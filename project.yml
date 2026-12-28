@@ -1,4 +1,4 @@
-name: SansakuLoginCheck
+name: Sansaku
 options:
   developmentLanguage: ja
   minimumXcodeGenVersion: 2.46.0
@@ -12,7 +12,33 @@ settings:
     CODE_SIGN_IDENTITY: Apple Development
     ENABLE_HARDENED_RUNTIME: YES
     ENABLE_APP_SANDBOX: NO
+packages:
+  SansakuCore:
+    path: core
 targets:
+  Sansaku:
+    type: application
+    platform: macOS
+    sources: [apps/shared, apps/macos]
+    dependencies:
+      - package: SansakuCore
+        product: KonpeitoAPI
+      - package: SansakuCore
+        product: ReaderCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: as.ason.Sansaku
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+    info:
+      path: apps/macos/Info.plist
+      properties:
+        CFBundleDisplayName: Sansaku
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoadsInWebContent: true
   SansakuLoginCheck:
     type: application
     platform: macOS
@@ -39,6 +65,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: as.ason.SansakuSharedTests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  Sansaku:
+    build:
+      targets:
+        Sansaku: all
+    test:
+      targets: [SansakuSharedTests]
   SansakuLoginCheck:
     build:
       targets:

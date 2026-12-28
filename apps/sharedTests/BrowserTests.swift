@@ -3,6 +3,20 @@ import XCTest
 
 @MainActor
 final class BrowserTests: XCTestCase {
+    func testNewArticleReplacesPagesAndKeepsDataStore() {
+        let store = WKWebsiteDataStore.nonPersistent()
+        let browser = Browser(dataStore: store)
+        let first = browser.pages.first
+        browser.openArticle(URL(string: "about:blank")!)
+        XCTAssertEqual(browser.pages.count, 1)
+        XCTAssertFalse(browser.pages.first === first)
+        XCTAssertTrue(browser.pages.first?.configuration.websiteDataStore === store)
+        browser.discardPages()
+        XCTAssertTrue(browser.pages.isEmpty)
+        XCTAssertNil(browser.url)
+        XCTAssertFalse(browser.isEditing)
+    }
+
     func testClearsParentDomainOnly() async {
         let store = WKWebsiteDataStore.nonPersistent()
         await seed(store)

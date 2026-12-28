@@ -3,6 +3,7 @@ import WebKit
 
 struct BrowserView: NSViewRepresentable {
     let browser: Browser
+    var focusOnDisplay = true
 
     func makeNSView(context: Context) -> NSView { NSView() }
 
@@ -12,6 +13,7 @@ struct BrowserView: NSViewRepresentable {
         page.frame = container.bounds
         page.autoresizingMask = [.width, .height]
         container.addSubview(page)
+        guard focusOnDisplay else { return }
         Task { @MainActor [weak page] in
             guard let page, page.superview === container else { return }
             page.window?.makeFirstResponder(page)
