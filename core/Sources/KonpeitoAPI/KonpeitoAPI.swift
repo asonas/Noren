@@ -1,0 +1,132 @@
+import Foundation
+
+public enum KonpeitoError: Error, Sendable, Equatable {
+    case authentication, rateLimited, connection, httpStatus(Int), unreadableResponse
+}
+
+public struct KonpeitoServer: Sendable, Hashable {
+    public let origin: URL
+    public init(_ input: String) throws {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var parts = URLComponents(string: text.contains("://") ? text : "https://" + text),
+              let scheme = parts.scheme?.lowercased(), let host = parts.host?.lowercased(),
+              !host.isEmpty, !host.contains("%"),
+              scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1"].contains(host)),
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
+              parts.path.isEmpty || parts.path == "/",
+              parts.port == nil || (1...65535).contains(parts.port!) else { throw KonpeitoError.unreadableResponse }
+        parts.scheme = scheme
+        parts.host = host
+        parts.path = ""
+        if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
+        guard let url = parts.url else { throw KonpeitoError.unreadableResponse }
+        origin = url
+    }
+}
+
+public enum ItemScope: Sendable, Hashable { case all, feed(Int), tag(Int) }
+public enum SortOrder: String, Sendable, Decodable { case asc, desc }
+public struct Feed: Sendable, Decodable, Identifiable {
+    public let id: Int
+    public let title: String
+    public let customTitle: String?
+    public let siteUrl: String?
+    public let unreadCount: Int
+    public let tags: [FeedTag]
+    public var displayName: String { customTitle.flatMap { $0.isEmpty ? nil : $0 } ?? title }
+}
+public struct FeedTag: Sendable, Decodable { public let id: Int }
+public struct Tag: Sendable, Decodable, Identifiable { public let id: Int; public let name: String }
+public struct Bootstrap: Sendable, Decodable {
+    public let feeds: [Feed]
+    public let tags: [Tag]
+    public let unreadCount: Int
+    public let settings: Settings
+    public struct Settings: Sendable, Decodable { public let defaultSort: SortOrder }
+}
+public struct Article: Sendable, Decodable, Identifiable {
+    public let id: Int
+    public let feedId: Int
+    public let title: String
+    public let url: URL?
+    public let publishedAt: Double
+    private enum CodingKeys: String, CodingKey { case id, feedId, title, url, publishedAt }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        feedId = try c.decode(Int.self, forKey: .feedId)
+        title = try c.decode(String.self, forKey: .title)
+        publishedAt = try c.decode(Double.self, forKey: .publishedAt)
+        let raw = try c.decodeIfPresent(String.self, forKey: .url)
+        url = raw.flatMap(URL.init(string:)).flatMap {
+            ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil ? $0 : nil
+        }
+    }
+}
+public struct ItemPage: Sendable, Decodable {
+    public let items: [Article]
+    public let nextCursor: String?
+}
+public protocol KonpeitoReading: Sendable {
+    func bootstrap() async throws -> Bootstrap
+    func unreadItems(scope: ItemScope, order: SortOrder, cursor: String?, limit: Int) async throws -> ItemPage
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+public final class KonpeitoClient: KonpeitoReading {
+    private let server: KonpeitoServer
+    private let token: String
+    private let session: URLSession
+    public init(server: KonpeitoServer, token: String) {
+        self.server = server
+        self.token = token
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }
+    deinit { session.invalidateAndCancel() }
+    public func bootstrap() async throws -> Bootstrap { try await get("/api/v1/bootstrap") }
+    public func unreadItems(scope: ItemScope = .all, order: SortOrder = .desc, cursor: String? = nil, limit: Int = 50) async throws -> ItemPage {
+        var query = [URLQueryItem(name: "stream", value: "unread"), .init(name: "order", value: order.rawValue), .init(name: "limit", value: String(limit))]
+        switch scope {
+        case .all: break
+        case .feed(let id): query.append(.init(name: "feed_id", value: String(id)))
+        case .tag(let id): query.append(.init(name: "tag_id", value: String(id)))
+        }
+        if let cursor { query.append(.init(name: "cursor", value: cursor)) }
+        return try await get("/api/v1/items", query: query)
+    }
+    private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+        var parts = URLComponents(url: server.origin, resolvingAgainstBaseURL: false)!
+        parts.path = path
+        parts.queryItems = query.isEmpty ? nil : query
+        var request = URLRequest(url: parts.url!)
+        request.httpMethod = "GET"
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: request) }
+        catch { throw KonpeitoError.connection }
+        guard let http = response as? HTTPURLResponse else { throw KonpeitoError.unreadableResponse }
+        switch http.statusCode {
+        case 401: throw KonpeitoError.authentication
+        case 429: throw KonpeitoError.rateLimited
+        case 200..<300: break
+        default: throw KonpeitoError.httpStatus(http.statusCode)
+        }
+        do {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(T.self, from: data)
+        }
+        catch { throw KonpeitoError.unreadableResponse }
+    }
+}
