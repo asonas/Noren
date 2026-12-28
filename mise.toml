@@ -1,6 +1,19 @@
 [tools]
 xcodegen = "latest"
 
+[tasks.bump]
+usage = 'arg "version" help="New marketing version, e.g. 0.2.0"'
+run = './scripts/bump-version.sh "$usage_version"'
+
+[tasks.release]
+run = "./scripts/release.sh"
+
+[tasks.publish]
+run = "./scripts/publish-release.sh"
+
+[tasks."check:update"]
+run = "node scripts/check-update.mjs"
+
 [tasks.generate]
 run = "xcodegen generate"
 
