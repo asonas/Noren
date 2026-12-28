@@ -1,0 +1,53 @@
+name: SansakuLoginCheck
+options:
+  developmentLanguage: ja
+  minimumXcodeGenVersion: 2.46.0
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: QYP65434UW
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_APP_SANDBOX: NO
+targets:
+  SansakuLoginCheck:
+    type: application
+    platform: macOS
+    sources: [apps/shared, apps/login-check]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: as.ason.SansakuLoginCheck
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+    info:
+      path: apps/login-check/Info.plist
+      properties:
+        CFBundleDisplayName: Sansaku ログイン確認
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+  SansakuSharedTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [apps/shared, apps/sharedTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: as.ason.SansakuSharedTests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  SansakuLoginCheck:
+    build:
+      targets:
+        SansakuLoginCheck: all
+    test:
+      targets: [SansakuSharedTests]
+  SansakuSharedTests:
+    build:
+      targets:
+        SansakuSharedTests: all
+    test:
+      targets: [SansakuSharedTests]

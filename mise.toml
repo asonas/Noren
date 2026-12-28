@@ -1,0 +1,20 @@
+[tools]
+xcodegen = "latest"
+
+[tasks.generate]
+run = "xcodegen generate"
+
+[tasks."build:login-check"]
+depends = ["generate"]
+env = { DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer" }
+run = "xcodebuild -project SansakuLoginCheck.xcodeproj -scheme SansakuLoginCheck -configuration Release -derivedDataPath build/derived.noindex -destination 'platform=macOS' build"
+
+[tasks."test:shared"]
+depends = ["generate"]
+env = { DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer" }
+run = "xcodebuild -project SansakuLoginCheck.xcodeproj -scheme SansakuSharedTests -derivedDataPath build/derived.noindex -destination 'platform=macOS' test"
+
+[tasks."check:login-persistence"]
+depends = ["build:login-check"]
+env = { DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer" }
+run = "node scripts/check-login-persistence.mjs build/derived.noindex/Build/Products/Release/SansakuLoginCheck.app/Contents/MacOS/SansakuLoginCheck"
