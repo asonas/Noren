@@ -1,6 +1,8 @@
 // Contract: feeds 1...4 have 55, 7, 3, 0 unread items (65 total).
 // Tags are returned as 2, 1; tag 1 has 62 unread, tag 2 has 55.
 // Unread IDs are 1...65; ID 65 has no URL. IDs 66...69 are read.
+// Starred IDs are 3, 60, 66. Recommendations are 10, 57, 64; read ID 66 is excluded.
+// Feeds 1 and 2 have SVG and PNG icons; feeds 3 and 4 have none.
 // Every pair shares published_at, exercising the cursor's ID tie breaker.
 export const feedNames = ['雨粒の手帖', '灯台の台所', '余白の散歩道', '小窓の植物園'];
 export function seedSQL(tokenHash, articlePort) {
@@ -19,6 +21,13 @@ export function seedSQL(tokenHash, articlePort) {
     const title = `${['窓辺で見つけた小さな季節', '湯気の向こうの朝ごはん', '知らない路地を歩く', '新しい葉が開いた'][feed - 1]} ${id}`;
     statements.push(`INSERT INTO items (id,feed_id,guid_hash,url,title,published_at,crawled_at,content_hash,is_read) VALUES (${id},${feed},'local-${id}',${quote(id === 65 ? null : `http://127.0.0.1:${articlePort}/articles/${feed}/${id}`)},${quote(title)},${1798000000 + Math.floor(id / 2)},1798000000,'content-${id}',${id > 65 ? 1 : 0});`);
   }
+  statements.push('UPDATE items SET is_starred=1 WHERE id IN (3,60,66);');
+  statements.push("INSERT INTO preference_versions (id,body,source,status,created_at,activated_at) VALUES (1,'Local preferences','manual','active',1798000000,1798000000);");
+  statements.push('INSERT INTO item_scores (item_id,version_id,score,scored_at) VALUES (10,1,0.9,1798000000),(57,1,0.8,1798000000),(64,1,0.1,1798000000),(66,1,0.95,1798000000);');
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="7" fill="gray"/></svg>').toString('hex');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64').toString('hex');
+  statements.push(`UPDATE feeds SET icon=X'${svg}',icon_mime='image/svg+xml' WHERE id=1;`);
+  statements.push(`UPDATE feeds SET icon=X'${png}',icon_mime='image/png' WHERE id=2;`);
   return statements.join('\n');
 }
 

@@ -68,7 +68,7 @@ func connectionMessage(_ error: Error) -> String {
             hasSavedToken = true
             let reader = ReaderModel(client: client, bootstrap: bootstrap)
             model = reader
-            await reader.select(.all)
+            await reader.select(.unread)
         } catch { if ticket == revision { message = connectionMessage(error) } }
     }
 

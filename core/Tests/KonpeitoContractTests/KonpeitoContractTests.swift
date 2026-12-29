@@ -20,7 +20,7 @@ import KonpeitoAPI
             var articles: [Article] = []
             var cursors = Set<String>()
             repeat {
-                let page = try await client.unreadItems(scope: .all, order: order, cursor: cursor, limit: 50)
+                let page = try await client.items(scope: .unread, order: order, cursor: cursor, limit: 50)
                 articles += page.items
                 cursor = page.nextCursor
                 if let cursor { XCTAssertTrue(cursors.insert(cursor).inserted); if cursors.count > 5 { XCTFail("Cursor cycle"); return } }
@@ -34,17 +34,38 @@ import KonpeitoAPI
             }
             XCTAssertEqual(articles.map(\.id), expected.map(\.id))
         }
-        for (scope, ids) in [(ItemScope.feed(2), Set(56...62)), (.tag(1), Set(1...62)), (.tag(2), Set(1...55)), (.feed(4), Set<Int>())] {
+        for (scope, ids) in [(ItemScope.all, Set(1...69)), (.bookmarked, Set([3, 60, 66])), (.feed(2), Set(56...62)), (.tag(1), Set(1...62)), (.tag(2), Set(1...55)), (.feed(4), Set<Int>())] {
             var cursor: String?
             var found: [Int] = []
             repeat {
-                let page = try await client.unreadItems(scope: scope, order: .desc, cursor: cursor, limit: 50)
+                let page = try await client.items(scope: scope, order: .desc, cursor: cursor, limit: 50)
                 found += page.items.map(\.id)
                 cursor = page.nextCursor
                 if found.count > 70 { XCTFail("Unexpected pagination"); return }
             } while cursor != nil
             XCTAssertEqual(Set(found), ids)
             XCTAssertEqual(found.count, ids.count)
+        }
+        let recommended = try await client.items(scope: .recommended, limit: 50)
+        XCTAssertEqual(recommended.items.map(\.id), [10, 57, 64])
+        XCTAssertNil(recommended.nextCursor)
+        for feed in initial.feeds {
+            if let mime = [1: "image/svg+xml", 2: "image/png"][feed.id] {
+                let icon = try XCTUnwrap(feed.icon)
+                guard icon.scheme == server.origin.scheme, icon.host == server.origin.host,
+                      icon.port == server.origin.port else {
+                    XCTFail("Icon must stay on the local server")
+                    return
+                }
+                let request = URLRequest(url: icon)
+                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+                let (data, response) = try await URLSession.shared.data(for: request)
+                XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+                XCTAssertEqual(response.mimeType, mime)
+                XCTAssertFalse(data.isEmpty)
+            } else {
+                XCTAssertNil(feed.icon)
+            }
         }
         do { _ = try await KonpeitoClient(server: server, token: "wrong-token").bootstrap(); XCTFail("Expected authentication failure") }
         catch { XCTAssertEqual(error as? KonpeitoError, .authentication) }

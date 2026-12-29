@@ -9,49 +9,91 @@ struct ReaderView: View {
     private static let dataStoreID = UUID(uuidString: "C9F37D04-8A61-49A0-B768-B40BE8AA197E")!
     @State private var browser = Browser(dataStore: .init(forIdentifier: dataStoreID))
     @State private var openedID: Int?
+    @State private var sidebarSelection: SidebarRow? = .init(scope: .unread)
+    @FocusState private var articlesFocused: Bool
+
+    private struct SidebarRow: Hashable {
+        let scope: ItemScope
+        // Distinguish duplicate feeds so only the clicked row is selected.
+        var group: Int? = nil
+    }
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding<ItemScope?>(get: { model.scope }, set: { scope in
-                if let scope { Task { await model.select(scope) } }
-            })) {
+            List(selection: $sidebarSelection) {
                 Section {
-                    countLabel("すべての未読", model.unreadCount).tag(ItemScope.all)
+                    countLabel("すべての記事").tag(SidebarRow(scope: .all))
+                    countLabel("未読の記事", model.unreadCount).tag(SidebarRow(scope: .unread))
+                    countLabel("ブックマークした記事").tag(SidebarRow(scope: .bookmarked))
+                    countLabel("おすすめ").tag(SidebarRow(scope: .recommended))
                 }
-                Section("タグ") {
-                    ForEach(model.tags) { tag in
-                        countLabel(tag.name, model.unreadCount(for: tag)).tag(ItemScope.tag(tag.id))
+                ForEach(model.tags) { tag in
+                    Section {
+                        countLabel(tag.name).tag(SidebarRow(scope: .tag(tag.id), group: tag.id))
+                        ForEach(model.feeds.filter { $0.tags.contains { $0.id == tag.id } }) { feed in
+                            feedRow(feed).tag(SidebarRow(scope: .feed(feed.id), group: tag.id))
+                        }
+                    }
+                    // macOS drops a section whose ID equals a row ID, and tag & feed IDs both start at 1.
+                    .id("tag \(tag.id)")
+                }
+                if model.feeds.contains(where: { $0.tags.isEmpty }) {
+                    Section {
+                        countLabel("未分類").foregroundStyle(.secondary).selectionDisabled()
+                        ForEach(model.feeds.filter { $0.tags.isEmpty }) { feed in
+                            feedRow(feed).tag(SidebarRow(scope: .feed(feed.id)))
+                        }
                     }
                 }
-                Section("フィード") {
-                    ForEach(model.feeds) { feed in
-                        countLabel(feed.displayName, feed.unreadCount).tag(ItemScope.feed(feed.id))
-                    }
-                }
+            }
+            .onChange(of: sidebarSelection) { _, row in
+                if let row { Task { await model.select(row.scope) } }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 220)
         } content: {
             VStack(spacing: 0) {
-                if let error = model.lastError {
-                    Text(connectionMessage(error)).foregroundStyle(.red).lineLimit(1).padding(8)
+                Divider()
+                if !model.isLoadingMore && (model.isLoading || model.lastError != nil) {
+                    HStack(spacing: 7) {
+                        if model.isLoading {
+                            ProgressView().controlSize(.small)
+                            Text("記事を読み込み中…").foregroundStyle(.secondary)
+                        } else if let error = model.lastError {
+                            Text(connectionMessage(error)).foregroundStyle(.red).lineLimit(1)
+                        }
+                    }
+                    .font(.system(size: 12))
+                    .frame(maxWidth: .infinity).frame(height: 38)
+                    Divider()
                 }
-                if model.isLoading { ProgressView().controlSize(.small).padding(4) }
                 ScrollViewReader { proxy in
                     List(selection: Binding<Int?>(get: { model.selectedID }, set: { id in
                         if let id { Task { await model.selectArticle(id) } }
                     })) {
                         ForEach(model.items) { article in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(article.title).lineLimit(2)
+                                Text(article.title).font(.system(size: 13)).lineLimit(2).lineSpacing(2)
                                 Text(model.feeds.first { $0.id == article.feedId }?.displayName ?? "")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(.secondary)
                                 Text(Date(timeIntervalSince1970: article.publishedAt), style: .date)
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(.secondary)
                             }
+                            .padding(6).listRowSeparator(.hidden)
                             .tag(article.id).id(article.id)
                         }
                         if model.hasMore {
-                            Button("さらに読む") { Task { await model.loadMore() } }
+                            Group {
+                                if model.isLoadingMore { ProgressView().controlSize(.small) }
+                                else { Button("さらに読む") { Task { await model.loadMore() } } }
+                            }
+                            .padding(6).listRowSeparator(.hidden)
+                        }
+                    }
+                    .focused($articlesFocused)
+                    .overlay {
+                        if !model.isLoading && model.lastError == nil && model.items.isEmpty {
+                            Text(emptyMessage).font(.system(size: 13)).foregroundStyle(.secondary)
+                                .allowsHitTesting(false)
                         }
                     }
                     .onChange(of: model.selectedID) { _, id in
@@ -62,12 +104,13 @@ struct ReaderView: View {
             .navigationSplitViewColumnWidth(min: 230, ideal: 320)
         } detail: {
             VStack(spacing: 0) {
+                Divider()
                 HStack(spacing: 10) {
-                    Button { browser.goBack() } label: { Image(systemName: "chevron.left") }
+                    Button { browser.goBack() } label: { Image(systemName: "chevron.left").frame(width: 22, height: 22) }
                         .help("戻る").disabled(!browser.canGoBack || openedID != model.selectedID)
-                    Button { browser.goForward() } label: { Image(systemName: "chevron.right") }
+                    Button { browser.goForward() } label: { Image(systemName: "chevron.right").frame(width: 22, height: 22) }
                         .help("進む").disabled(!browser.canGoForward || openedID != model.selectedID)
-                    Button { browser.reload() } label: { Image(systemName: "arrow.clockwise") }
+                    Button { browser.reload() } label: { Image(systemName: "arrow.clockwise").frame(width: 22, height: 22) }
                         .help("再読み込み").disabled(openedID == nil || openedID != model.selectedID)
                     Text(openedID == model.selectedID ? (browser.url?.host ?? "") : "")
                         .lineLimit(1).truncationMode(.middle)
@@ -77,22 +120,17 @@ struct ReaderView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .buttonStyle(.borderless).padding(8)
+                .buttonStyle(.borderless).padding(8).background(.bar)
                 Divider()
                 if let article = model.selectedArticle {
-                    if article.url == nil {
-                        placeholder("この記事には元のページの URL がありません")
-                    } else if openedID == article.id {
-                        BrowserView(browser: browser, focusOnDisplay: false)
-                    } else {
-                        placeholder("ページを開きます")
-                    }
-                } else {
-                    placeholder("j で最初の記事を開く")
-                }
+                    if article.url == nil { placeholder(.noURL) }
+                    else if openedID == article.id { BrowserView(browser: browser, focusOnDisplay: false) }
+                    else { placeholder(.opening) }
+                } else { placeholder(.unselected) }
             }
         }
         .background(ReaderKeys(browser: browser) { action in
+            if action != .reload { articlesFocused = true }
             Task {
                 switch action {
                 case .next: await model.selectNext()
@@ -112,10 +150,58 @@ struct ReaderView: View {
         }
     }
 
-    private func countLabel(_ title: String, _ count: Int) -> some View {
-        HStack { Text(title); Spacer(); if count > 0 { Text(count.formatted()).foregroundStyle(.secondary) } }
+    private func countLabel(_ title: String, _ count: Int = 0) -> some View {
+        HStack {
+            Text(title).lineLimit(1)
+            Spacer()
+            if count > 0 { Text(count.formatted()).foregroundStyle(.secondary).monospacedDigit() }
+        }
     }
-    private func placeholder(_ text: String) -> some View {
-        Text(text).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+
+    private func feedRow(_ feed: Feed) -> some View {
+        HStack(spacing: 6) {
+            FeedIcon(url: feed.icon, name: feed.displayName)
+            countLabel(feed.displayName, feed.unreadCount)
+        }
+    }
+
+    private var emptyMessage: String {
+        switch model.scope {
+        case .unread: "未読の記事はありません"
+        case .bookmarked: "ブックマークした記事はありません"
+        case .recommended: "おすすめはまだありません"
+        default: "記事はありません"
+        }
+    }
+
+    private enum Placeholder { case unselected, opening, noURL }
+
+    private func placeholder(_ state: Placeholder) -> some View {
+        Group {
+            switch state {
+            case .unselected:
+                HStack(spacing: 6) {
+                    Text("j").font(.system(size: 14)).frame(width: 23, height: 23)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 5))
+                        .overlay { RoundedRectangle(cornerRadius: 5).stroke(.separator, lineWidth: 0.5) }
+                        .shadow(color: Color(nsColor: .separatorColor), radius: 0, y: 1)
+                    Text("で最初の記事を開く")
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("j で最初の記事を開く")
+            case .opening:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("ページを開きます")
+                }
+            case .noURL:
+                VStack(spacing: 8) {
+                    Image(decorative: "Unlinked")
+                    Text("この記事には元のページの URL がありません")
+                }
+            }
+        }
+        .font(.system(size: 13)).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

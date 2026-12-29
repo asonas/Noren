@@ -14,7 +14,7 @@ private actor Stub: KonpeitoReading {
     func bootstrap() async throws -> Bootstrap {
         try snakeDecoder().decode(Bootstrap.self, from: Data(#"{"feeds":[{"id":1,"title":"feed","site_url":null,"unread_count":60,"tags":[{"id":1},{"id":2}]}],"tags":[{"id":2,"name":"second"},{"id":1,"name":"first"}],"unread_count":60,"settings":{"default_sort":"asc"}}"#.utf8))
     }
-    func unreadItems(scope: ItemScope, order: KonpeitoAPI.SortOrder, cursor: String?, limit: Int) async throws -> ItemPage {
+    func items(scope: ItemScope, order: KonpeitoAPI.SortOrder, cursor: String?, limit: Int) async throws -> ItemPage {
         let index = calls.count
         calls.append(Call(scope: scope, cursor: cursor, order: order, limit: limit))
         return try await withCheckedThrowingContinuation { pending[index] = $0 }
@@ -33,10 +33,14 @@ private actor Stub: KonpeitoReading {
         let model = ReaderModel(client: stub)
         let reload = Task { await model.reload() }
         await stub.waitForCalls(1)
+        XCTAssertEqual(model.scope, .unread)
+        XCTAssertTrue(model.isLoading)
+        XCTAssertFalse(model.isLoadingMore)
         await stub.finish(0, .success(try page(Array(1...50), cursor: "next")))
         await reload.value
+        XCTAssertFalse(model.isLoading)
+        XCTAssertFalse(model.isLoadingMore)
         XCTAssertEqual(model.tags.map(\.id), [2, 1])
-        XCTAssertEqual(model.unreadCount(for: model.tags[0]), 60)
         let calls = await stub.calls
         XCTAssertEqual(calls[0].order, .asc)
         XCTAssertEqual(calls[0].limit, 50)
@@ -48,6 +52,8 @@ private actor Stub: KonpeitoReading {
         XCTAssertEqual(model.selectedID, 1)
         let select = Task { await model.selectArticle(48) }
         await stub.waitForCalls(2)
+        XCTAssertFalse(model.isLoading)
+        XCTAssertTrue(model.isLoadingMore)
         let duplicate = Task { await model.loadMore() }
         await Task.yield()
         let count = await stub.calls.count
@@ -55,6 +61,8 @@ private actor Stub: KonpeitoReading {
         await stub.finish(1, .success(try page(Array(51...60))))
         await select.value
         await duplicate.value
+        XCTAssertFalse(model.isLoading)
+        XCTAssertFalse(model.isLoadingMore)
         XCTAssertEqual(model.items.count, 60)
         XCTAssertEqual(model.selectedID, 48)
         await model.selectArticle(60)
@@ -98,10 +106,14 @@ private actor Stub: KonpeitoReading {
         await stub.waitForCalls(3)
         let nextScope = Task { await model.select(.tag(1)) }
         await stub.waitForCalls(4)
+        XCTAssertTrue(model.isLoading)
+        XCTAssertFalse(model.isLoadingMore)
         await stub.finish(3, .success(try page([30])))
         await nextScope.value
         await stub.finish(2, .success(try page([21])))
         await more.value
+        XCTAssertFalse(model.isLoading)
+        XCTAssertFalse(model.isLoadingMore)
         XCTAssertEqual(model.scope, .tag(1))
         XCTAssertEqual(model.items.map(\.id), [30])
     }
@@ -116,10 +128,14 @@ private actor Stub: KonpeitoReading {
         await stub.waitForCalls(2)
         await stub.finish(1, .failure(.rateLimited))
         await first.value
+        XCTAssertFalse(model.isLoading)
+        XCTAssertFalse(model.isLoadingMore)
         XCTAssertEqual(model.selectedID, 1)
         XCTAssertEqual(model.items.map(\.id), [1])
         let next = Task { await model.selectNext() }
         await stub.waitForCalls(3)
+        XCTAssertFalse(model.isLoading)
+        XCTAssertTrue(model.isLoadingMore)
         await stub.finish(2, .success(try page([1, 2])))
         await next.value
         XCTAssertEqual(model.items.map(\.id), [1, 2])

@@ -5,10 +5,11 @@ import Observation
     public private(set) var feeds: [Feed] = []
     public private(set) var tags: [Tag] = []
     public private(set) var unreadCount = 0
-    public private(set) var scope: ItemScope = .all
+    public private(set) var scope: ItemScope = .unread
     public private(set) var items: [Article] = []
     public private(set) var selectedID: Int?
     public private(set) var isLoading = false
+    public private(set) var isLoadingMore = false
     public private(set) var lastError: KonpeitoError?
     public private(set) var order: SortOrder = .desc
     public private(set) var hasMore = false
@@ -26,9 +27,6 @@ import Observation
         order = bootstrap.settings.defaultSort
     }
     public var selectedArticle: Article? { items.first { $0.id == selectedID } }
-    public func unreadCount(for tag: Tag) -> Int {
-        feeds.filter { $0.tags.contains { $0.id == tag.id } }.reduce(0) { $0 + $1.unreadCount }
-    }
     public func reload() async { await replace(bootstrap: true) }
     public func select(_ scope: ItemScope) async {
         if self.scope != scope {
@@ -46,6 +44,7 @@ import Observation
         let ticket = generation
         let requestedScope = scope
         isLoading = true
+        isLoadingMore = false
         moreTask = nil
         lastError = nil
         defer { if generation == ticket { isLoading = false } }
@@ -54,7 +53,7 @@ import Observation
             if bootstrap { snapshot = try await client.bootstrap() }
             guard ticket == generation else { return }
             let newOrder = snapshot?.settings.defaultSort ?? order
-            let page = try await client.unreadItems(scope: requestedScope, order: newOrder, cursor: nil, limit: 50)
+            let page = try await client.items(scope: requestedScope, order: newOrder, cursor: nil, limit: 50)
             guard ticket == generation else { return }
             if let snapshot {
                 feeds = snapshot.feeds; tags = snapshot.tags; unreadCount = snapshot.unreadCount
@@ -77,10 +76,10 @@ import Observation
     }
     private func fetchMore(_ next: String, ticket: Int) async {
         guard ticket == generation else { return }
-        isLoading = true
-        defer { if ticket == generation { moreTask = nil; isLoading = false } }
+        isLoadingMore = true
+        defer { if ticket == generation { moreTask = nil; isLoadingMore = false } }
         do {
-            let page = try await client.unreadItems(scope: scope, order: order, cursor: next, limit: 50)
+            let page = try await client.items(scope: scope, order: order, cursor: next, limit: 50)
             guard ticket == generation else { return }
             var ids = Set(items.map(\.id))
             items.append(contentsOf: page.items.filter { ids.insert($0.id).inserted })

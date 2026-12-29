@@ -8,8 +8,10 @@ final class LocalHTTPServer: @unchecked Sendable {
     private let lock = NSLock()
     private var received = 0
     private var bearerReceived = false
+    private var target: String?
     var count: Int { lock.withLock { received } }
     var hasBearer: Bool { lock.withLock { bearerReceived } }
+    var requestTarget: String? { lock.withLock { target } }
     private init(_ listener: NWListener, status: Int, body: String, location: String?) {
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
@@ -18,6 +20,7 @@ final class LocalHTTPServer: @unchecked Sendable {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
                 server.lock.withLock {
                     server.received += 1
+                    server.target = String(decoding: data ?? Data(), as: UTF8.self).split(separator: " ").dropFirst().first.map(String.init)
                     server.bearerReceived = String(decoding: data ?? Data(), as: UTF8.self).lowercased().contains("authorization: bearer ")
                 }
                 let redirect = location.map { "Location: \($0)\r\n" } ?? ""
@@ -47,6 +50,51 @@ final class LocalHTTPServer: @unchecked Sendable {
 }
 
 @MainActor final class KonpeitoAPITests: XCTestCase {
+    func testScopeRequests() async throws {
+        for (scope, stream, filter) in [
+            (ItemScope.all, "all", [String: String]()),
+            (.unread, "unread", [:]),
+            (.bookmarked, "bookmarked", [:]),
+            (.feed(7), "unread", ["feed_id": "7"]),
+            (.tag(9), "unread", ["tag_id": "9"]),
+            (.recommended, "", [:])
+        ] {
+            let server = try await LocalHTTPServer.start(body: #"{"items":[],"version":1}"#)
+            defer { server.stop() }
+            let client = KonpeitoClient(server: try KonpeitoServer(server.origin), token: "local")
+            let page = try await client.items(scope: scope, order: .asc, cursor: "a+b/=", limit: 17)
+            XCTAssertNil(page.nextCursor)
+            let target = try XCTUnwrap(server.requestTarget)
+            let parts = try XCTUnwrap(URLComponents(string: target))
+            let query = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+            if scope == .recommended {
+                XCTAssertEqual(parts.path, "/api/v1/recommendations")
+                XCTAssertEqual(query, ["limit": "17"])
+            } else {
+                XCTAssertEqual(parts.path, "/api/v1/items")
+                var expected = ["stream": stream, "order": "asc", "cursor": "a+b/=", "limit": "17"]
+                expected.merge(filter) { _, new in new }
+                XCTAssertEqual(query, expected)
+            }
+            XCTAssertTrue(server.hasBearer)
+        }
+    }
+
+    func testFeedIconsAreOptionalAndTolerant() throws {
+        for (field, expected) in [
+            (#","icon_url":"https://example.invalid/icon.svg""#, URL(string: "https://example.invalid/icon.svg")),
+            (#","icon_url":null"#, nil),
+            ("", nil),
+            (#","icon_url":"http://[""#, nil),
+            (#","icon_url":"file:///tmp/icon""#, nil),
+            (#","icon_url":"relative""#, nil)
+        ] {
+            let json = #"{"feeds":[{"id":1,"title":"feed","unread_count":0,"tags":[]"# + field + #"}],"tags":[],"unread_count":0,"settings":{"default_sort":"desc"}}"#
+            let bootstrap = try snakeDecoder().decode(Bootstrap.self, from: Data(json.utf8))
+            XCTAssertEqual(bootstrap.feeds.first?.icon, expected)
+        }
+    }
+
     func testServerValidation() throws {
         for input in ["example.invalid", "https://example.invalid/", "http://localhost:5199", "http://127.0.0.1:5199"] {
             XCTAssertNoThrow(try KonpeitoServer(input))

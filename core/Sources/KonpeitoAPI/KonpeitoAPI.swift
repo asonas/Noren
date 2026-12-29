@@ -24,7 +24,7 @@ public struct KonpeitoServer: Sendable, Hashable {
     }
 }
 
-public enum ItemScope: Sendable, Hashable { case all, feed(Int), tag(Int) }
+public enum ItemScope: Sendable, Hashable { case all, unread, bookmarked, recommended, feed(Int), tag(Int) }
 public enum SortOrder: String, Sendable, Decodable { case asc, desc }
 public struct Feed: Sendable, Decodable, Identifiable {
     public let id: Int
@@ -33,6 +33,8 @@ public struct Feed: Sendable, Decodable, Identifiable {
     public let siteUrl: String?
     public let unreadCount: Int
     public let tags: [FeedTag]
+    private let iconUrl: String?
+    public var icon: URL? { webURL(iconUrl) }
     public var displayName: String { customTitle.flatMap { $0.isEmpty ? nil : $0 } ?? title }
 }
 public struct FeedTag: Sendable, Decodable { public let id: Int }
@@ -58,9 +60,7 @@ public struct Article: Sendable, Decodable, Identifiable {
         title = try c.decode(String.self, forKey: .title)
         publishedAt = try c.decode(Double.self, forKey: .publishedAt)
         let raw = try c.decodeIfPresent(String.self, forKey: .url)
-        url = raw.flatMap(URL.init(string:)).flatMap {
-            ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil ? $0 : nil
-        }
+        url = webURL(raw)
     }
 }
 public struct ItemPage: Sendable, Decodable {
@@ -69,7 +69,7 @@ public struct ItemPage: Sendable, Decodable {
 }
 public protocol KonpeitoReading: Sendable {
     func bootstrap() async throws -> Bootstrap
-    func unreadItems(scope: ItemScope, order: SortOrder, cursor: String?, limit: Int) async throws -> ItemPage
+    func items(scope: ItemScope, order: SortOrder, cursor: String?, limit: Int) async throws -> ItemPage
 }
 
 private final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
@@ -94,10 +94,14 @@ public final class KonpeitoClient: KonpeitoReading {
     }
     deinit { session.invalidateAndCancel() }
     public func bootstrap() async throws -> Bootstrap { try await get("/api/v1/bootstrap") }
-    public func unreadItems(scope: ItemScope = .all, order: SortOrder = .desc, cursor: String? = nil, limit: Int = 50) async throws -> ItemPage {
-        var query = [URLQueryItem(name: "stream", value: "unread"), .init(name: "order", value: order.rawValue), .init(name: "limit", value: String(limit))]
+    public func items(scope: ItemScope = .unread, order: SortOrder = .desc, cursor: String? = nil, limit: Int = 50) async throws -> ItemPage {
+        if scope == .recommended {
+            return try await get("/api/v1/recommendations", query: [.init(name: "limit", value: String(limit))])
+        }
+        let stream = scope == .all ? "all" : scope == .bookmarked ? "bookmarked" : "unread"
+        var query = [URLQueryItem(name: "stream", value: stream), .init(name: "order", value: order.rawValue), .init(name: "limit", value: String(limit))]
         switch scope {
-        case .all: break
+        case .all, .unread, .bookmarked, .recommended: break
         case .feed(let id): query.append(.init(name: "feed_id", value: String(id)))
         case .tag(let id): query.append(.init(name: "tag_id", value: String(id)))
         }
@@ -129,4 +133,11 @@ public final class KonpeitoClient: KonpeitoReading {
         }
         catch { throw KonpeitoError.unreadableResponse }
     }
+}
+
+private func webURL(_ raw: String?) -> URL? {
+    guard let raw, let url = URL(string: raw),
+          ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+          url.host != nil else { return nil }
+    return url
 }
