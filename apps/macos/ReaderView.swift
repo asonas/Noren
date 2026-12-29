@@ -31,6 +31,7 @@ struct ReaderView: View {
         })
     }
     @State private var sidebarSelection: SidebarRow? = .init(scope: .unread)
+    @State private var columns = NavigationSplitViewVisibility.automatic
     @FocusState private var articlesFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
 
@@ -51,56 +52,99 @@ struct ReaderView: View {
         var group: Int? = nil
     }
 
+    private var titleBarHeight: CGFloat {
+        if #available(macOS 26, *) { 32 } else { 28 }
+    }
+
+    private var isSidebarHidden: Bool {
+        columns == .doubleColumn || columns == .detailOnly
+    }
+
+    // Keep controls inside the columns so no window-wide toolbar covers the page.
+    private var sidebarToggle: some View {
+        let label = isSidebarHidden ? "サイドバーを表示" : "サイドバーを非表示"
+        return Button {
+            withAnimation { columns = isSidebarHidden ? .all : .doubleColumn }
+        } label: {
+            Image(systemName: "sidebar.leading")
+                .frame(width: 28, height: 24)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
     var body: some View {
-        NavigationSplitView {
-            List(selection: $sidebarSelection) {
-                Section {
-                    countLabel("すべての記事").tag(SidebarRow(scope: .all))
-                    countLabel("未読の記事", model.unreadCount).tag(SidebarRow(scope: .unread))
-                    countLabel("ブックマークした記事").tag(SidebarRow(scope: .bookmarked))
-                    countLabel("おすすめ").tag(SidebarRow(scope: .recommended))
+        NavigationSplitView(columnVisibility: $columns) {
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer(minLength: 0)
+                    sidebarToggle
                 }
-                ForEach(model.sidebarTags) { tag in
+                .padding(.trailing, 8)
+                .frame(height: titleBarHeight)
+                // Keep column headers above the List scroll edge effect.
+                .zIndex(1)
+                List(selection: $sidebarSelection) {
                     Section {
-                        countLabel(tag.name).tag(SidebarRow(scope: .tag(tag.id), group: tag.id))
-                        ForEach(model.sectionFeeds(tag.id)) { feed in
-                            feedRow(feed).tag(SidebarRow(scope: .feed(feed.id), group: tag.id))
+                        countLabel("すべての記事").tag(SidebarRow(scope: .all))
+                        countLabel("未読の記事", model.unreadCount).tag(SidebarRow(scope: .unread))
+                        countLabel("ブックマークした記事").tag(SidebarRow(scope: .bookmarked))
+                        countLabel("おすすめ").tag(SidebarRow(scope: .recommended))
+                    }
+                    ForEach(model.sidebarTags) { tag in
+                        Section {
+                            countLabel(tag.name).tag(SidebarRow(scope: .tag(tag.id), group: tag.id))
+                            ForEach(model.sectionFeeds(tag.id)) { feed in
+                                feedRow(feed).tag(SidebarRow(scope: .feed(feed.id), group: tag.id))
+                            }
+                        }
+                        // macOS drops a section whose ID equals a row ID, and tag & feed IDs both start at 1.
+                        .id("tag \(tag.id)")
+                    }
+                    if !model.sectionFeeds(nil).isEmpty {
+                        Section {
+                            countLabel("未分類").foregroundStyle(.secondary).selectionDisabled()
+                            ForEach(model.sectionFeeds(nil)) { feed in
+                                feedRow(feed).tag(SidebarRow(scope: .feed(feed.id)))
+                            }
                         }
                     }
-                    // macOS drops a section whose ID equals a row ID, and tag & feed IDs both start at 1.
-                    .id("tag \(tag.id)")
                 }
-                if !model.sectionFeeds(nil).isEmpty {
-                    Section {
-                        countLabel("未分類").foregroundStyle(.secondary).selectionDisabled()
-                        ForEach(model.sectionFeeds(nil)) { feed in
-                            feedRow(feed).tag(SidebarRow(scope: .feed(feed.id)))
-                        }
-                    }
+                .onChange(of: sidebarSelection) { _, row in
+                    if let row { Task { await model.select(row.scope) } }
                 }
             }
-            .onChange(of: sidebarSelection) { _, row in
-                if let row { Task { await model.select(row.scope) } }
-            }
+            .ignoresSafeArea(.container, edges: .top)
+            .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(min: 170, ideal: 220)
         } content: {
             VStack(spacing: 0) {
-                Divider()
-                if !model.isLoadingMore && (model.isLoading || model.lastError != nil || model.writeError != nil) {
-                    HStack(spacing: 7) {
-                        if model.isLoading {
-                            ProgressView().controlSize(.small)
-                            Text("記事を読み込み中…").foregroundStyle(.secondary)
-                        } else if let error = model.lastError {
-                            Text(connectionMessage(error)).foregroundStyle(.red).lineLimit(1)
-                        } else if let error = model.writeError {
-                            Text(writeMessage(error)).foregroundStyle(.red).lineLimit(1)
-                        }
+                VStack(spacing: 0) {
+                    HStack {
+                        if isSidebarHidden { sidebarToggle }
+                        Spacer(minLength: 0)
                     }
-                    .font(.system(size: 12))
-                    .frame(maxWidth: .infinity).frame(height: 38)
-                    Divider()
+                    .padding(.leading, 74)
+                    .frame(height: titleBarHeight)
+                    if !model.isLoadingMore && (model.isLoading || model.lastError != nil || model.writeError != nil) {
+                        HStack(spacing: 7) {
+                            if model.isLoading {
+                                ProgressView().controlSize(.small)
+                                Text("記事を読み込み中…").foregroundStyle(.secondary)
+                            } else if let error = model.lastError {
+                                Text(connectionMessage(error)).foregroundStyle(.red).lineLimit(1)
+                            } else if let error = model.writeError {
+                                Text(writeMessage(error)).foregroundStyle(.red).lineLimit(1)
+                            }
+                        }
+                        .font(.system(size: 12))
+                        .frame(maxWidth: .infinity).frame(height: 28)
+                        Divider()
+                    }
                 }
+                .zIndex(1)
                 ScrollViewReader { proxy in
                     List(selection: Binding<Int?>(get: { model.selectedID }, set: { id in
                         if let id { Task { await model.selectArticle(id) } }
@@ -130,6 +174,7 @@ struct ReaderView: View {
                     }
                 }
             }
+            .ignoresSafeArea(.container, edges: .top)
             .navigationSplitViewColumnWidth(min: 230, ideal: 320)
         } detail: {
             VStack(spacing: 0) {
@@ -182,6 +227,7 @@ struct ReaderView: View {
                 }
                 .buttonStyle(.borderless).padding(.vertical, 4).padding(.horizontal, 8).background(.bar)
             }
+            .ignoresSafeArea(.container, edges: .top)
         }
         .background(ReaderKeys(browser: browser) { action in
             if action == .next || action == .previous { articlesFocused = true }

@@ -29,7 +29,9 @@ import WebKit
                 await connection.restore()
             }
         }
+        .windowStyle(.hiddenTitleBar)
         .commands {
+            SidebarCommands()
             CommandGroup(after: .appInfo) {
                 Button("アップデートを確認…") { updater.checkForUpdates() }
                     .disabled(!updater.canCheckForUpdates)

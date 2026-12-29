@@ -45,7 +45,7 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 
 `apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/adblock` は広告ブロックの拡張の取得と実行、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Noren.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
 
-Noren は最初に接続先とアクセストークンを設定する。あとから Command+, で変更できる。`j` と `k` で記事を選び、`r` または Command+R で一覧を読み直す。両アプリのサイトログインの保存先は別々。戻る、進む、再読み込みとサイト名は、ページの下の帯にある。
+Noren は最初に接続先とアクセストークンを設定する。あとから Command+, で変更できる。`j` と `k` で記事を選び、`r` または Command+R で一覧を読み直す。両アプリのサイトログインの保存先は別々。戻る、進む、再読み込みとサイト名は、ページの下の帯にある。表示メニューの「サイドバーを表示/非表示」(Control+Command+S) か、信号ボタンの近くのボタンで左の列を開け閉めできる。
 
 設定 (Command+,) の「次の 2 件を先に読み込む」で、一覧の次の 2 件までを近い順に 1 件ずつ先に読み込む機能を切り替えられる。読める本数に限りがあるサイトでは、先に読んだ分も読んだ本数に数えられる事がある。
 
