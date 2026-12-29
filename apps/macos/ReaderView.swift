@@ -7,7 +7,11 @@ struct ReaderView: View {
     let model: ReaderModel
     // Changing this identifier discards the reader's saved site logins.
     private static let dataStoreID = UUID(uuidString: "C9F37D04-8A61-49A0-B768-B40BE8AA197E")!
+    #if NOREN_LOCAL
+    @State private var browser = Browser(dataStore: .nonPersistent())
+    #else
     @State private var browser = Browser(dataStore: .init(forIdentifier: dataStoreID))
+    #endif
     @State private var openedID: Int?
     @State private var sidebarSelection: SidebarRow? = .init(scope: .unread)
     @FocusState private var articlesFocused: Bool

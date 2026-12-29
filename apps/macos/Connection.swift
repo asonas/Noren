@@ -3,6 +3,16 @@ import Observation
 import KonpeitoAPI
 import ReaderCore
 
+#if NOREN_LOCAL
+private final class LocalTokens {
+    private var values: [KonpeitoServer: String] = [:]
+    func save(_ token: String, for server: KonpeitoServer) throws { values[server] = token }
+    func load(for server: KonpeitoServer) throws -> String? { values[server] }
+    func hasToken(for server: KonpeitoServer) throws -> Bool { values[server] != nil }
+    func delete(for server: KonpeitoServer) throws { values[server] = nil }
+}
+#endif
+
 func connectionMessage(_ error: Error) -> String {
     switch error as? KonpeitoError {
     case .authentication: return "アクセストークンが正しくありません"
@@ -20,23 +30,43 @@ func connectionMessage(_ error: Error) -> String {
     var isConnecting = false
     var hasSavedToken = false
     var hasSavedConnection = UserDefaults.standard.string(forKey: "konpeitoURL") != nil
+    #if NOREN_LOCAL
+    private let tokens = LocalTokens()
+    #else
     private let tokens = KonpeitoTokenStore()
+    #endif
     private var revision = 0
 
+    private func server(_ input: String) throws -> KonpeitoServer {
+        let server = try KonpeitoServer(input)
+        #if NOREN_LOCAL
+        guard ["localhost", "127.0.0.1"].contains(server.origin.host) else { throw KonpeitoError.unreadableResponse }
+        #endif
+        return server
+    }
+
     func refreshSavedToken() {
-        guard let server = try? KonpeitoServer(urlText) else { hasSavedToken = false; return }
+        guard let server = try? server(urlText) else { hasSavedToken = false; return }
         hasSavedToken = (try? tokens.hasToken(for: server)) ?? false
     }
 
     func restore() async {
+        #if NOREN_LOCAL
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["KONPEITO_URL"], let token = env["KONPEITO_TOKEN"] else { return }
+        urlText = url
+        tokenText = token
+        await connect()
+        #else
         refreshSavedToken()
         if hasSavedToken { await connect() }
+        #endif
     }
 
     func connect() async {
         guard !isConnecting else { return }
         let server: KonpeitoServer
-        do { server = try KonpeitoServer(urlText) }
+        do { server = try self.server(urlText) }
         catch { message = "konpeito の URL を確認してください"; return }
         let token: String
         do {
@@ -76,7 +106,7 @@ func connectionMessage(_ error: Error) -> String {
         revision += 1
         do {
             if let saved = UserDefaults.standard.string(forKey: "konpeitoURL") {
-                try tokens.delete(for: KonpeitoServer(saved))
+                try tokens.delete(for: server(saved))
             }
             UserDefaults.standard.removeObject(forKey: "konpeitoURL")
             hasSavedConnection = false

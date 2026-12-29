@@ -45,3 +45,12 @@ run = "swift test --package-path core"
 [tasks."test:konpeito"]
 env = { DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer" }
 run = "node scripts/local-konpeito.mjs -- swift test --package-path core"
+
+[tasks."build:local"]
+depends = ["generate"]
+env = { DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer" }
+run = "xcodebuild -project Sansaku.xcodeproj -scheme NorenLocal -configuration Debug -derivedDataPath build/derived.noindex -destination 'platform=macOS' build"
+
+[tasks."run:local"]
+depends = ["build:local"]
+run = "node scripts/local-konpeito.mjs -- build/derived.noindex/Build/Products/Debug/NorenLocal.app/Contents/MacOS/NorenLocal"

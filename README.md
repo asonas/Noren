@@ -25,6 +25,7 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 - `mise run publish`: ZIP と appcast を GitHub Releases に公開する。
 - `mise run check:update`: localhost で旧版から新版への置換と起動を確かめる。
 - `mise run build:noren`: アイコンを組み込んだ `build/derived.noindex/Build/Products/Release/Noren.app` を作る。旧コマンドの `mise run build:sansaku` も使える。
+- `mise run run:local`: 使い捨ての konpeito と、localhost にだけつながる確認用の NorenLocal を起動する。本物の Noren の接続とログインには触れない。
 - `mise run build:login-check`: Release を `build/` に作る。
 - `mise run test:shared`: URL 入力とサイトデータ削除のテストを実行する。
 - `mise run test:core`: API と一覧モデル、Keychain のテストを実行する。

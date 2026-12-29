@@ -63,6 +63,38 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSAllowsArbitraryLoadsInWebContent: true
+  NorenLocal:
+    type: application
+    productName: NorenLocal
+    platform: macOS
+    sources:
+      - path: apps/shared
+      - path: apps/macos
+        excludes: [Sansaku.icon, Noren.icon, ThirdPartyNotices.txt]
+      - path: apps/macos/Noren.icon
+        type: file
+        buildPhase: resources
+      - path: apps/macos/ThirdPartyNotices.txt
+        type: file
+        buildPhase: resources
+    configFiles:
+      Debug: apps/macos/Version.xcconfig
+      Release: apps/macos/Version.xcconfig
+    dependencies:
+      - package: Sparkle
+      - package: SansakuCore
+        product: KonpeitoAPI
+      - package: SansakuCore
+        product: ReaderCore
+    settings:
+      base:
+        PRODUCT_NAME: NorenLocal
+        PRODUCT_BUNDLE_IDENTIFIER: as.ason.Sansaku.local
+        ASSETCATALOG_COMPILER_APPICON_NAME: Noren
+        UPDATE_FEED_URL: https://github.com/asonas/Noren/releases/latest/download/appcast.xml
+        UPDATE_PUBLIC_KEY: 5p2BCQfe4+3DfpNOjxtApB8vO7mcpzTKAJmAkhrljZw=
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) NOREN_LOCAL
+        INFOPLIST_FILE: apps/macos/Info.plist
   SansakuLoginCheck:
     type: application
     productName: NorenLoginCheck
@@ -109,3 +141,7 @@ schemes:
         SansakuSharedTests: all
     test:
       targets: [SansakuSharedTests]
+  NorenLocal:
+    build:
+      targets:
+        NorenLocal: all
