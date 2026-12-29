@@ -99,7 +99,7 @@ final class ArticlePagesTests: XCTestCase {
     }
 
     func testAheadFailuresStayWithTheirBrowser() async throws {
-        let server = try await LocalPages.start(["/1": .init(), "/2": .init(status: 404)])
+        let server = try await LocalPages.start(["/1": .init(), "/2": .init(status: 500)])
         defer { server.stop() }
         let pages = pages()
         await pages.show(target(1, server), next: target(2, server))

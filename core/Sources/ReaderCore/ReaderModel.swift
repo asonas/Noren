@@ -31,6 +31,7 @@ import Observation
         var task: Task<Void, Never>?
     }
     private var writes: [Int: Write] = [:]
+    private var deferredWrites: [Int: Write] = [:]
     public init(client: any KonpeitoReading) { self.client = client }
     public init(client: any KonpeitoReading, bootstrap: Bootstrap) {
         self.client = client
@@ -70,6 +71,7 @@ import Observation
         await replace(bootstrap: false)
     }
     private func replace(bootstrap: Bool) async {
+        retryDeferredWrites()
         generation += 1
         let ticket = generation
         let requestedScope = scope
@@ -176,13 +178,28 @@ import Observation
         }
     }
     private func setRead(_ article: Article, to read: Bool) {
+        deferredWrites[article.id] = nil
         guard article.isRead != read else { return }
-        writeError = nil
+        if deferredWrites.isEmpty { writeError = nil }
         writeRevision += 1
         update(article.id, feedID: article.feedId, from: article.isRead, to: read)
         if writes[article.id] != nil { writes[article.id]?.desired = read; return }
         writes[article.id] = Write(feedID: article.feedId, confirmed: article.isRead, desired: read)
         writes[article.id]?.task = Task { await sendRead(article.id) }
+    }
+    private func retryDeferredWrites() {
+        guard !deferredWrites.isEmpty else { return }
+        let pending = deferredWrites
+        deferredWrites.removeAll()
+        for (id, write) in pending {
+            let confirmed = items.first { $0.id == id }?.isRead ?? write.confirmed
+            guard confirmed != write.desired else { continue }
+            writeRevision += 1
+            update(id, feedID: write.feedID, from: confirmed, to: write.desired)
+            writes[id] = Write(feedID: write.feedID, confirmed: confirmed, desired: write.desired)
+            writes[id]?.task = Task { await sendRead(id) }
+        }
+        writeError = nil
     }
     private func sendRead(_ id: Int) async {
         defer { writes[id] = nil }
@@ -198,10 +215,18 @@ import Observation
                     }
                 }
                 writes[id]?.confirmed = target
+                retryDeferredWrites()
             } catch {
                 let reason = error as? KonpeitoError ?? .connection
                 if let current = writes[id] {
                     update(id, feedID: current.feedID, from: current.desired, to: current.confirmed)
+                    if current.confirmed != current.desired {
+                        switch reason {
+                        case .connection, .httpStatus(500...599), .rateLimited:
+                            deferredWrites[id] = Write(feedID: current.feedID, confirmed: current.confirmed, desired: current.desired)
+                        default: break
+                        }
+                    }
                 }
                 writeError = reason
                 if reason == .authentication { autoStopped = true }

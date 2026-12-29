@@ -154,6 +154,131 @@ private actor Stub: KonpeitoReading {
             }
         }
     }
+    private func failRead(_ model: ReaderModel, _ stub: Stub, reason: KonpeitoError) async {
+        model.toggleRead()
+        await stub.waitForWrites(1)
+        await stub.finishWrite(0, reason)
+        if reason == .connection || reason == .httpStatus(503) {
+            await stub.waitForWrites(2)
+            await stub.finishWrite(1, reason)
+        }
+        while model.writeError == nil { await Task.yield() }
+    }
+    private func settleWrites() async {
+        for _ in 0..<100 { await Task.yield() }
+    }
+    func testDeferredReadRetriesAfterAnotherSuccess() async throws {
+        for reason in [KonpeitoError.connection, .httpStatus(503), .rateLimited] {
+            let stub = Stub()
+            let model = try await readingModel(stub)
+            await failRead(model, stub, reason: reason)
+            let start = await stub.readCalls.count
+            await model.selectArticle(1)
+            model.markDisplayed(1)
+            XCTAssertEqual(model.writeError, reason)
+            await stub.waitForWrites(start + 1)
+            XCTAssertEqual(model.writeError, reason)
+            await stub.finishWrite(start)
+            await settleWrites()
+            let calls = await stub.readCalls
+            XCTAssertEqual(calls.count, start + 2)
+            guard calls.count == start + 2 else { continue }
+            XCTAssertEqual(calls.last?.0, 2)
+            XCTAssertEqual(calls.last?.1, true)
+            XCTAssertTrue(model.items.first { $0.id == 2 }!.isRead)
+            XCTAssertEqual(model.unreadCount, 1)
+            XCTAssertEqual(model.feeds[0].unreadCount, 1)
+            XCTAssertNil(model.writeError)
+            await stub.finishWrite(start + 1)
+            await settleWrites()
+            XCTAssertEqual(model.unreadCount, 1)
+            XCTAssertEqual(model.feeds[0].unreadCount, 1)
+            XCTAssertNil(model.writeError)
+        }
+    }
+    func testDeferredReadFailureWaitsForAnotherTrigger() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        await failRead(model, stub, reason: .rateLimited)
+        await model.selectArticle(1)
+        model.markDisplayed(1)
+        await stub.waitForWrites(2)
+        await stub.finishWrite(1)
+        await settleWrites()
+        let calls = await stub.readCalls.count
+        XCTAssertEqual(calls, 3)
+        guard calls == 3 else { return }
+        await stub.finishWrite(2, .rateLimited)
+        await settleWrites()
+        XCTAssertEqual(model.writeError, .rateLimited)
+        XCTAssertFalse(model.items.first { $0.id == 2 }!.isRead)
+        XCTAssertEqual(model.unreadCount, 2)
+        XCTAssertEqual(model.feeds[0].unreadCount, 2)
+        let finalCalls = await stub.readCalls.count
+        XCTAssertEqual(finalCalls, 3)
+    }
+    func testDeferredReadRetriesBeforeReplacingList() async throws {
+        for scope in [ItemScope.unread, .feed(1)] {
+            let stub = Stub()
+            let model = try await readingModel(stub)
+            await failRead(model, stub, reason: .rateLimited)
+            let reload = Task { if scope == .unread { await model.reload() } else { await model.select(scope) } }
+            await settleWrites()
+            let calls = await stub.readCalls
+            XCTAssertEqual(calls.count, 2)
+            if calls.count == 2 {
+                XCTAssertEqual(calls.last?.0, 2)
+                XCTAssertEqual(calls.last?.1, true)
+                XCTAssertEqual(model.unreadCount, 2)
+                XCTAssertEqual(model.feeds[0].unreadCount, 2)
+                let lists = await stub.calls.count
+                XCTAssertEqual(lists, 1)
+                XCTAssertNil(model.writeError)
+                await stub.finishWrite(1)
+            }
+            await stub.waitForCalls(2)
+            await stub.finish(1, .success(try page([1, 3])))
+            await reload.value
+        }
+    }
+    func testManualToggleDiscardsDeferredRead() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        await failRead(model, stub, reason: .rateLimited)
+        model.toggleRead()
+        await stub.waitForWrites(2)
+        model.toggleRead()
+        await stub.finishWrite(1)
+        await stub.waitForWrites(3)
+        await stub.finishWrite(2)
+        await settleWrites()
+        await model.selectArticle(1)
+        model.markDisplayed(1)
+        await stub.waitForWrites(4)
+        await stub.finishWrite(3)
+        await settleWrites()
+        let calls = await stub.readCalls
+        XCTAssertEqual(calls.map { $0.0 }, [2, 2, 2, 1])
+        XCTAssertEqual(calls.map { $0.1 }, [true, true, false, true])
+        XCTAssertFalse(model.items.first { $0.id == 2 }!.isRead)
+        XCTAssertEqual(model.unreadCount, 2)
+    }
+    func testForbiddenReadIsNotDeferred() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        await failRead(model, stub, reason: .httpStatus(403))
+        await model.selectArticle(1)
+        model.markDisplayed(1)
+        await stub.waitForWrites(2)
+        await stub.finishWrite(1)
+        await settleWrites()
+        let reload = Task { await model.reload() }
+        await stub.waitForCalls(2)
+        await stub.finish(1, .success(try page([1, 2, 3])))
+        await reload.value
+        let calls = await stub.readCalls
+        XCTAssertEqual(calls.map { $0.0 }, [2, 1])
+    }
     func testReloadRetainsMissingSelectionAtItsPosition() async throws {
         let stub = Stub()
         let model = try await readingModel(stub)

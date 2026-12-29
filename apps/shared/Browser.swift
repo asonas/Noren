@@ -9,7 +9,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var title: String = ""
     private(set) var isLoading = false
     private(set) var isShowingArticle = false
-    private var articleStatus: Int?
+    private var articleResponseIsReadable = true
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     var message: String?
@@ -60,7 +60,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         isAhead = false
         needsReload = false
         isShowingArticle = false
-        articleStatus = nil
+        articleResponseIsReadable = true
         for page in pages { page.stopLoading() }
         observations.removeAll()
         pages.removeAll()
@@ -155,7 +155,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if webView === pages.first, navigationResponse.isForMainFrame {
-            articleStatus = (navigationResponse.response as? HTTPURLResponse)?.statusCode
+            let response = navigationResponse.response
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            // A 5xx page is an outage notice; the article itself may open later, so it must stay unread.
+            articleResponseIsReadable = !(500...599).contains(status) && response.expectedContentLength != 0
         }
         let disposition = (navigationResponse.response as? HTTPURLResponse)?
             .value(forHTTPHeaderField: "Content-Disposition")?
@@ -168,7 +171,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        if webView === pages.first { articleStatus = nil }
+        if webView === pages.first { articleResponseIsReadable = true }
         inputTrackers[ObjectIdentifier(webView)]?.reset()
         if webView === pages.last { message = nil }
     }
@@ -176,11 +179,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         show(error, in: webView)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if webView === pages.first, !ignored(error) { isShowingArticle = false }
         show(error, in: webView)
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if webView === pages.first { isShowingArticle = (articleStatus ?? 200) < 400 }
+        if webView === pages.first { isShowingArticle = articleResponseIsReadable }
     }
     private func ignored(_ error: Error) -> Bool {
         let error = error as NSError

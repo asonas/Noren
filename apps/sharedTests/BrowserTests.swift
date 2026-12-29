@@ -6,12 +6,15 @@ final class BrowserTests: XCTestCase {
     func testArticleHTTPStatusAndIframe() async throws {
         let server = try await LocalPages.start([
             "/ok": .init(), "/redirect": .init(status: 302, location: "/ok"),
-            "/missing": .init(status: 404), "/error": .init(status: 500),
+            "/forbidden": .init(status: 403), "/missing": .init(status: 404),
+            "/empty": .init(status: 404, body: ""),
+            "/error": .init(status: 500), "/unavailable": .init(status: 503),
             "/frame": .init(body: "<html><iframe src='/missing'></iframe></html>")
         ])
         defer { server.stop() }
         let browser = Browser(dataStore: .nonPersistent())
-        for (path, expected) in [("/ok", true), ("/redirect", true), ("/missing", false), ("/error", false), ("/frame", true)] {
+        for (path, expected) in [("/ok", true), ("/redirect", true), ("/forbidden", true), ("/missing", true),
+                                 ("/empty", false), ("/error", false), ("/unavailable", false), ("/frame", true)] {
             browser.openArticle(server.url(path))
             let deadline = Date().addingTimeInterval(10)
             while Date() < deadline {
@@ -30,6 +33,19 @@ final class BrowserTests: XCTestCase {
         XCTAssertNotNil(browser.message)
         XCTAssertFalse(browser.isShowingArticle)
     }
+    func testInterruptedArticleRemainsShowingAfterFailure() async throws {
+        let server = try await LocalPages.start([
+            "/interrupted": .init(body: "<html><body>" + String(repeating: "article ", count: 10000), contentLength: 1000000)
+        ])
+        defer { server.stop() }
+        let browser = Browser(dataStore: .nonPersistent())
+        browser.openArticle(server.url("/interrupted"))
+        let deadline = Date().addingTimeInterval(10)
+        while browser.message == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(browser.message)
+        XCTAssertTrue(browser.isShowingArticle)
+    }
+
     func testNewArticleReplacesPagesAndKeepsDataStore() {
         let store = WKWebsiteDataStore.nonPersistent()
         let browser = Browser(dataStore: store)
