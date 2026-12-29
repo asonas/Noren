@@ -36,13 +36,14 @@ ZIP には Developer ID で署名し、公証して staple した arm64 の `Nor
    git push origin main v<x.y.z>
    ```
 
-3. 作業ツリーが空の状態で `mise run release` を実行する。署名検証、公開鍵の照合、公証、staple、ZIP と appcast の作成と署名検証が走る。同じ版の出力フォルダは作り直される。
+3. 作業ツリーが空の状態で `mise run release` を実行する。署名検証、公開鍵の照合、公証、staple、ZIP と appcast の作成と署名検証、unzip で展開した ZIP の検証が走る。同じ版の出力フォルダは作り直される。
 4. `build/release-notes-<x.y.z>.md` に利用者向けの変更を書く。
 5. `mise run publish` を実行する。origin の tag がビルドした commit を指すことと公開リポジトリであることを確認し、ZIP と appcast を添付した最新 Release を公開する。ログインなしで appcast を取り直し、手元と一致するまで最大 1 分待つ。
 6. インストール済みの旧版で「アップデートを確認…」から新版を選び、置換と再起動を確認する。
 
 ## 失敗したとき
 
+- 開こうとすると「検証できませんでした」と出て開けない場合は、ZIP に `._` で始まるファイルが入っていないかを見る。unzip などで展開するとアプリの中に残り、署名が合わなくなる。ZIP は `ditto` に `--norsrc --noextattr` を付けて作り、`scripts/check-release-zip.sh <ZIP>` で確かめる。0.2.0 と 0.3.0 の ZIP には入っている。`ditto -x -k <ZIP> <フォルダ>` で展開し直すと開ける。
 - 署名検証で止まる場合は Developer ID、team `QYP65434UW`、hardened runtime、Release の entitlements と Sparkle helper の署名を確認する。
 - 公開鍵が違う場合は、keychain の鍵が別の物になっている。控えを読み込み直す。鍵を失った時だけ、新しい鍵を作って `UPDATE_PUBLIC_KEY` を替える。Sparkle は Developer ID の署名が前の版と同じなら、鍵の交代を受け入れる。Developer ID と鍵を同じ版で替えると、更新できなくなる。
 - 公証で 403 と契約更新の案内が出る場合は Apple Developer の Account Holder が https://developer.apple.com/account で契約に同意する。

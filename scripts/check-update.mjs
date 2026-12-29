@@ -145,7 +145,7 @@ try {
     apps.push(app);
   }
   step('配信: 新版 ZIP と署名付き appcast を作成');
-  await run('ditto', ['-c', '-k', '--keepParent', apps[1], join(root, 'feed', updateZip)]);
+  await run('ditto', ['-c', '-k', '--norsrc', '--noextattr', '--keepParent', apps[1], join(root, 'feed', updateZip)]);
   await run(join(bin, 'generate_appcast'), ['--ed-key-file', keyFile, '--maximum-deltas', '0', '--download-url-prefix', `${base}/`, join(root, 'feed')]);
   step('更新: 旧版を直接起動し ZIP の取得を待機');
   const executable = join(apps[0], executablePath);

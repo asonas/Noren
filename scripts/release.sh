@@ -16,7 +16,9 @@ public_key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/I
 [[ -n "$public_key" && "$public_key" == "$("$bin/generate_keys" --account as.ason.Sansaku -p)" ]] || {
   echo 'UPDATE_PUBLIC_KEY を keychain の as.ason.Sansaku の公開鍵に合わせてください。' >&2; exit 1;
 }
-ditto -c -k --keepParent "$app" "$output/notary.zip"
+# Extended attributes would be stored as inline ._ files, which break the
+# code signature when the ZIP is extracted by a tool such as unzip.
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$output/notary.zip"
 profile="${NOTARY_PROFILE:-YoruMimizukuNotary}"
 result="$output/notary.json"
 if ! xcrun notarytool submit "$output/notary.zip" --keychain-profile "$profile" --wait --output-format json > "$result"; then
@@ -33,7 +35,8 @@ spctl --assess --type execute "$app"
 command rm "$output/notary.zip"
 mkdir -p "$output/feed"
 zip="Noren-$version.zip"
-ditto -c -k --keepParent "$app" "$output/feed/$zip"
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$output/feed/$zip"
+scripts/check-release-zip.sh "$output/feed/$zip"
 prefix="https://github.com/asonas/Noren/releases/download/v$version/"
 "$bin/generate_appcast" --account as.ason.Sansaku --maximum-deltas 0 --download-url-prefix "$prefix" "$output/feed"
 feed="$output/feed/appcast.xml"
