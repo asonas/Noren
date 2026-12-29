@@ -77,15 +77,9 @@ struct ReaderView: View {
                         if let id { Task { await model.selectArticle(id) } }
                     })) {
                         ForEach(model.items) { article in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(article.title).font(.system(size: 13)).lineLimit(2).lineSpacing(2)
-                                Text(model.feeds.first { $0.id == article.feedId }?.displayName ?? "")
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                                Text(Date(timeIntervalSince1970: article.publishedAt), style: .date)
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            .padding(6).listRowSeparator(.hidden)
-                            .tag(article.id).id(article.id)
+                            ArticleRow(article: article, feedName: model.feeds.first { $0.id == article.feedId }?.displayName ?? "", isHighlighted: articlesFocused && model.selectedID == article.id)
+                                .padding(6).listRowSeparator(.hidden)
+                                .tag(article.id).id(article.id)
                         }
                         if model.hasMore {
                             Group {

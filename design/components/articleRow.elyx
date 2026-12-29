@@ -1,16 +1,27 @@
 import "design/tokens/colors.elyx" as c
 import "design/tokens/spacing.elyx" as s
 
-@variants(selected)
+@variants(read, selected)
 export articleRow = frame {
-  meta: {code: "apps/macos/ReaderView.swift#ReaderView.body"},
+  meta: {code: "apps/macos/ArticleRow.swift#ArticleRow.body"},
   left: 0px,
   top: 0px,
   width: 304px,
   layout: {stack: {direction: .column, item-gap: s.space.tight}},
   corner-radius: 6px,
-  padding: [s.space.inset, 12px],
-  children: [title, feed, date],
+  padding: [s.space.inset, 12px, s.space.inset, 26px],
+  children: [unread, title, feed, date],
+
+  // 既読では隠す。題の位置を変えないよう、行の左の余白に置く。
+  unread = frame {
+    left: 12px,
+    top: 13px,
+    width: 8px,
+    height: 8px,
+    ignore-stack: .true,
+    fill: c.ui.unread,
+    corner-radius: 4px
+  }
 
   title = text {
     width: 100%,
@@ -35,6 +46,20 @@ export articleRow = frame {
   }
 }
 
+export read = frame : articleRow {
+  left: 0px,
+  top: 140px,
+
+  title {
+    fill[0].color: c.ui.secondary
+  }
+
+  unread {
+    display: .none
+  }
+}
+
+@variants(selectedRead)
 export selected = frame : articleRow {
   left: 404px,
   top: 140px,
@@ -50,5 +75,18 @@ export selected = frame : articleRow {
 
   title {
     fill[0].color: c.ui.paper
+  }
+
+  unread {
+    fill[0].color: c.ui.paper
+  }
+}
+
+export selectedRead = frame : selected {
+  left: 404px,
+  top: 280px,
+
+  unread {
+    display: .none
   }
 }

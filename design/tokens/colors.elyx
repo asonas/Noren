@@ -4,6 +4,7 @@ export ui = tokens {
   sidebar: rgb(93.7255%, 93.7255%, 94.5098%),
   inactive: rgb(85.4902%, 85.4902%, 86.6667%),
   selected: rgb(3.1373%, 47.8431%, 100%),
+  unread: rgb(3.1373%, 47.8431%, 100%),
   paper: .white,
   chrome: rgb(98.0392%, 98.0392%, 98.4314%),
   divider: rgb(83.9216%, 83.9216%, 85.098%),

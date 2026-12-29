@@ -396,7 +396,7 @@ reader = frame {
           tenth
         ],
 
-        first = frame : row.selected {}
+        first = frame : row.selectedRead {}
 
         second = frame : row.articleRow {
           title {
