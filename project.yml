@@ -25,6 +25,7 @@ targets:
     platform: macOS
     sources:
       - path: apps/shared
+      - path: apps/adblock
       - path: apps/macos
         excludes: [Sansaku.icon, Noren.icon, ThirdPartyNotices.txt]
       - path: apps/macos/Noren.icon
@@ -69,6 +70,7 @@ targets:
     platform: macOS
     sources:
       - path: apps/shared
+      - path: apps/adblock
       - path: apps/macos
         excludes: [Sansaku.icon, Noren.icon, ThirdPartyNotices.txt]
       - path: apps/macos/Noren.icon
@@ -117,7 +119,7 @@ targets:
   SansakuSharedTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [apps/shared, apps/sharedTests]
+    sources: [apps/shared, apps/adblock, apps/sharedTests]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: as.ason.SansakuSharedTests
