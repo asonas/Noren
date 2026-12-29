@@ -12,7 +12,10 @@ struct ReaderKeys: NSViewRepresentable {
         view.install()
         return view
     }
-    func updateNSView(_ view: KeyView, context: Context) { view.perform = perform }
+    func updateNSView(_ view: KeyView, context: Context) {
+        view.browser = browser
+        view.perform = perform
+    }
     static func dismantleNSView(_ view: KeyView, coordinator: ()) { view.uninstall() }
 
     final class KeyView: NSView {

@@ -52,6 +52,10 @@ import Observation
         tags.filter { !unreadOnlyFeeds || scope == .tag($0.id) || !sectionFeeds($0.id).isEmpty }
     }
     public var selectedArticle: Article? { items.first { $0.id == selectedID } }
+    public var nextArticle: Article? {
+        guard let index = items.firstIndex(where: { $0.id == selectedID }), items.indices.contains(index + 1) else { return nil }
+        return items[index + 1]
+    }
     public func reload() async { await replace(bootstrap: true) }
     public func select(_ scope: ItemScope) async {
         if self.scope != scope {

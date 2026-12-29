@@ -5,6 +5,7 @@ import WebKit
     @State private var updater = AppUpdater()
     @State private var connection = Connection()
     @State private var didRestore = false
+    @AppStorage("loadsNextArticleAhead") private var loadsNextArticleAhead = true
 
     var body: some Scene {
         Window("Noren", id: "reader") {
@@ -30,7 +31,21 @@ import WebKit
                     .disabled(connection.model == nil)
             }
         }
-        Settings { ConnectionView(connection: connection) }
+        Settings {
+            VStack(alignment: .leading, spacing: 0) {
+                ConnectionView(connection: connection)
+                VStack(alignment: .leading, spacing: 12) {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("次の記事を先に読み込む", isOn: $loadsNextArticleAhead)
+                        Text("読める本数に限りがあるサイトでは、開く前でも 1 本に数えられる事があります。")
+                            .font(.caption).foregroundStyle(.secondary).padding(.leading, 20)
+                    }
+                }
+                .padding([.horizontal, .bottom])
+            }
+            .frame(width: 460)
+        }
     }
 }
 

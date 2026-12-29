@@ -8,11 +8,24 @@ struct ReaderView: View {
     // Changing this identifier discards the reader's saved site logins.
     private static let dataStoreID = UUID(uuidString: "C9F37D04-8A61-49A0-B768-B40BE8AA197E")!
     #if NOREN_LOCAL
-    @State private var browser = Browser(dataStore: .nonPersistent())
+    @State private var pages = ArticlePages(dataStore: .nonPersistent())
     #else
-    @State private var browser = Browser(dataStore: .init(forIdentifier: dataStoreID))
+    @State private var pages = ArticlePages(dataStore: .init(forIdentifier: dataStoreID))
     #endif
-    @State private var openedID: Int?
+    @AppStorage("loadsNextArticleAhead") private var loadsNextArticleAhead = true
+    private var browser: Browser { pages.browser }
+    private var openedID: Int? { pages.openedID }
+    private struct Selection: Equatable {
+        let current: ArticlePages.Target?
+        let next: ArticlePages.Target?
+    }
+    private var selection: Selection {
+        Selection(current: model.selectedArticle.flatMap { article in
+            article.url.map { ArticlePages.Target(id: article.id, url: $0) }
+        }, next: loadsNextArticleAhead ? model.nextArticle.flatMap { article in
+            article.url.map { ArticlePages.Target(id: article.id, url: $0) }
+        } : nil)
+    }
     @State private var sidebarSelection: SidebarRow? = .init(scope: .unread)
     @FocusState private var articlesFocused: Bool
 
@@ -146,14 +159,8 @@ struct ReaderView: View {
             guard !Task.isCancelled else { return }
             model.markDisplayed(id)
         }
-        .task(id: model.selectedID) {
-            openedID = nil
-            browser.discardPages()
-            guard let article = model.selectedArticle, let url = article.url else { return }
-            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-            guard !Task.isCancelled, model.selectedID == article.id else { return }
-            browser.openArticle(url)
-            openedID = article.id
+        .task(id: selection) {
+            await pages.show(selection.current, next: selection.next)
         }
     }
 

@@ -45,6 +45,21 @@ private actor Stub: KonpeitoReading {
 }
 
 @MainActor final class ReaderModelTests: XCTestCase {
+    func testNextArticleFollowsListSelection() async throws {
+        let stub = Stub()
+        let model = ReaderModel(client: stub)
+        let load = Task { await model.select(.all) }
+        await stub.waitForCalls(1)
+        await stub.finish(0, .success(try page([3, 1, 2])))
+        await load.value
+        XCTAssertNil(model.nextArticle)
+        await model.selectArticle(3)
+        XCTAssertEqual(model.nextArticle?.id, 1)
+        await model.selectArticle(1)
+        XCTAssertEqual(model.nextArticle?.id, 2)
+        await model.selectArticle(2)
+        XCTAssertNil(model.nextArticle)
+    }
     private func readingModel(_ stub: Stub, auto: Bool? = true) async throws -> ReaderModel {
         let field = auto.map { ",\"auto_mark_read\":\($0)" } ?? ""
         let snapshot = try snakeDecoder().decode(Bootstrap.self, from: Data("{\"feeds\":[{\"id\":1,\"title\":\"feed\",\"unread_count\":3,\"tags\":[{\"id\":1},{\"id\":2}]}],\"tags\":[],\"unread_count\":3,\"settings\":{\"default_sort\":\"desc\"\(field)}}".utf8))

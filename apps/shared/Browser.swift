@@ -15,34 +15,50 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var message: String?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     private let dataStore: WKWebsiteDataStore
+    private var isAhead = false
+    private var needsReload = false
     @ObservationIgnored private var inputTrackers: [ObjectIdentifier: WebInputFocus] = [:]
-    var isEditing: Bool { pages.last.flatMap { inputTrackers[ObjectIdentifier($0)] }?.isEditing ?? false }
+    var isEditing: Bool { !isAhead && (pages.last.flatMap { inputTrackers[ObjectIdentifier($0)] }?.isEditing ?? false) }
 
-    init(dataStore: WKWebsiteDataStore) {
+    init(dataStore: WKWebsiteDataStore, createsPage: Bool = true) {
         self.dataStore = dataStore
         super.init()
+        if createsPage { makePage() }
+    }
+
+    private func makePage(size: CGSize = .zero) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
         let tracker = WebInputFocus()
         tracker.install(on: configuration.userContentController)
-        let page = WKWebView(frame: .zero, configuration: configuration)
+        let page = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration)
         inputTrackers[ObjectIdentifier(page)] = tracker
         append(page)
+        if isAhead { page.setAllMediaPlaybackSuspended(true) }
     }
 
     func openArticle(_ url: URL) {
         discardPages()
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = dataStore
-        let tracker = WebInputFocus()
-        tracker.install(on: configuration.userContentController)
-        let page = WKWebView(frame: .zero, configuration: configuration)
-        inputTrackers[ObjectIdentifier(page)] = tracker
-        append(page)
+        makePage()
         load(url)
     }
 
+    func openAhead(_ url: URL, size: CGSize) {
+        discardPages()
+        isAhead = true
+        makePage(size: size)
+        load(url)
+    }
+
+    func display() {
+        isAhead = false
+        for page in pages { page.setAllMediaPlaybackSuspended(false) }
+        if needsReload { needsReload = false; reload() }
+    }
+
     func discardPages() {
+        isAhead = false
+        needsReload = false
         isShowingArticle = false
         articleStatus = nil
         for page in pages { page.stopLoading() }
@@ -106,6 +122,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard !isAhead else { return nil }
         configuration.userContentController = WKUserContentController()
         let tracker = WebInputFocus()
         tracker.install(on: configuration.userContentController)
@@ -175,7 +192,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard page === pages.last, !ignored(error) else { return }
         message = browserErrorMessage(domain: error.domain, code: error.code)
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if isAhead { needsReload = true } else { webView.reload() }
+    }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {

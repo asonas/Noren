@@ -6,6 +6,8 @@ final class LocalPages: @unchecked Sendable {
         var status = 200
         var body = "<html><body>article</body></html>"
         var location: String? = nil
+        var contentType = "text/html"
+        var delay: TimeInterval = 0
     }
     private let listener: NWListener
     private let queue = DispatchQueue(label: "Noren.test.pages")
@@ -22,8 +24,10 @@ final class LocalPages: @unchecked Sendable {
                 lock.withLock { received.append(path) }
                 let page = pages[path] ?? Page(status: 404)
                 let location = page.location.map { "Location: \($0)\r\n" } ?? ""
-                let response = "HTTP/1.1 \(page.status) Test\r\n\(location)Content-Type: text/html\r\nContent-Length: \(page.body.utf8.count)\r\nConnection: close\r\n\r\n\(page.body)"
-                connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+                let response = "HTTP/1.1 \(page.status) Test\r\n\(location)Content-Type: \(page.contentType)\r\nContent-Length: \(page.body.utf8.count)\r\nConnection: close\r\n\r\n\(page.body)"
+                queue.asyncAfter(deadline: .now() + page.delay) {
+                    connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+                }
             }
         }
     }
