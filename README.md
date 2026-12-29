@@ -5,6 +5,12 @@
 - 記事を選ぶと、内蔵したブラウザ (WKWebView) に元のページが出る。
 - フィードの取得、未読、星は [konpeito](https://github.com/shikakun/konpeito) に任せる。konpeito 側は変更しない。
 
+## 入れ方
+
+macOS 15 以降の Apple シリコンの Mac と、自分の konpeito が必要。
+[Noren.dmg](https://github.com/asonas/Noren/releases/latest/download/Noren.dmg) をダウンロードして開き、Noren.app を「アプリケーション」に入れる。
+その後の更新は Noren メニューの「アップデートを確認…」からできる。
+
 ## 決まり
 
 - サイトへのログインは、このアプリ専用の保存先に置き、端末の外に出さない。
@@ -21,8 +27,8 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 
 - `mise run generate`: Xcode プロジェクトを生成する。
 - `mise run bump <x.y.z>`: 版を書き換え、build 番号を 1 増やす。
-- `mise run release`: 署名と公証を行い、配布用 ZIP と appcast を作る。
-- `mise run publish`: ZIP と appcast を GitHub Releases に公開する。
+- `mise run release`: 署名と公証を行い、配布用 DMG、ZIP と appcast を作る。
+- `mise run publish`: DMG、ZIP と appcast を GitHub Releases に公開する。
 - `mise run check:update`: localhost で旧版から新版への置換と起動を確かめる。
 - `mise run build:noren`: アイコンを組み込んだ `build/derived.noindex/Build/Products/Release/Noren.app` を作る。旧コマンドの `mise run build:sansaku` も使える。
 - `mise run run:local`: 使い捨ての konpeito と、localhost にだけつながる確認用の NorenLocal を起動する。本物の Noren の接続とログインには触れない。

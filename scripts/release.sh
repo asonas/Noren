@@ -20,19 +20,26 @@ public_key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/I
 # code signature when the ZIP is extracted by a tool such as unzip.
 ditto -c -k --norsrc --noextattr --keepParent "$app" "$output/notary.zip"
 profile="${NOTARY_PROFILE:-YoruMimizukuNotary}"
-result="$output/notary.json"
-if ! xcrun notarytool submit "$output/notary.zip" --keychain-profile "$profile" --wait --output-format json > "$result"; then
-  echo "公証に失敗しました。xcrun notarytool log <submission-id: $result を参照> --keychain-profile '$profile'" >&2
-  exit 1
-fi
-if [[ "$(plutil -extract status raw "$result")" != Accepted ]]; then
-  echo "xcrun notarytool log $(plutil -extract id raw "$result") --keychain-profile '$profile'" >&2
-  exit 1
-fi
+notarize() {
+  local artifact="$1" result="$2"
+  if ! xcrun notarytool submit "$artifact" --keychain-profile "$profile" --wait --output-format json > "$result"; then
+    echo "公証に失敗しました。xcrun notarytool log <submission-id: $result を参照> --keychain-profile '$profile'" >&2
+    exit 1
+  fi
+  if [[ "$(plutil -extract status raw "$result")" != Accepted ]]; then
+    echo "xcrun notarytool log $(plutil -extract id raw "$result") --keychain-profile '$profile'" >&2
+    exit 1
+  fi
+}
+notarize "$output/notary.zip" "$output/notary.json"
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute "$app"
 command rm "$output/notary.zip"
+scripts/make-dmg.sh "$app" "$output/Noren.dmg"
+notarize "$output/Noren.dmg" "$output/notary-dmg.json"
+xcrun stapler staple "$output/Noren.dmg"
+scripts/check-release-dmg.sh "$output/Noren.dmg"
 mkdir -p "$output/feed"
 zip="Noren-$version.zip"
 ditto -c -k --norsrc --noextattr --keepParent "$app" "$output/feed/$zip"
