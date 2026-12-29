@@ -9,6 +9,7 @@ import KonpeitoAPI
         guard ["localhost", "127.0.0.1"].contains(server.origin.host) else { XCTFail("Contract tests require a local server"); return }
         let client = KonpeitoClient(server: server, token: token)
         let initial = try await client.bootstrap()
+        XCTAssertEqual(initial.settings.unreadOnlyFeeds, true)
         XCTAssertEqual(initial.unreadCount, 65)
         XCTAssertEqual(initial.tags.map(\.id), [2, 1])
         XCTAssertEqual(initial.tags.map(\.name), ["風景", "暮らし"])

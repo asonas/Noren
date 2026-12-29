@@ -27,20 +27,20 @@ struct ReaderView: View {
                     countLabel("ブックマークした記事").tag(SidebarRow(scope: .bookmarked))
                     countLabel("おすすめ").tag(SidebarRow(scope: .recommended))
                 }
-                ForEach(model.tags) { tag in
+                ForEach(model.sidebarTags) { tag in
                     Section {
                         countLabel(tag.name).tag(SidebarRow(scope: .tag(tag.id), group: tag.id))
-                        ForEach(model.feeds.filter { $0.tags.contains { $0.id == tag.id } }) { feed in
+                        ForEach(model.sectionFeeds(tag.id)) { feed in
                             feedRow(feed).tag(SidebarRow(scope: .feed(feed.id), group: tag.id))
                         }
                     }
                     // macOS drops a section whose ID equals a row ID, and tag & feed IDs both start at 1.
                     .id("tag \(tag.id)")
                 }
-                if model.feeds.contains(where: { $0.tags.isEmpty }) {
+                if !model.sectionFeeds(nil).isEmpty {
                     Section {
                         countLabel("未分類").foregroundStyle(.secondary).selectionDisabled()
-                        ForEach(model.feeds.filter { $0.tags.isEmpty }) { feed in
+                        ForEach(model.sectionFeeds(nil)) { feed in
                             feedRow(feed).tag(SidebarRow(scope: .feed(feed.id)))
                         }
                     }

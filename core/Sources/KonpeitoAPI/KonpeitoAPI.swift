@@ -44,7 +44,10 @@ public struct Bootstrap: Sendable, Decodable {
     public let tags: [Tag]
     public let unreadCount: Int
     public let settings: Settings
-    public struct Settings: Sendable, Decodable { public let defaultSort: SortOrder }
+    public struct Settings: Sendable, Decodable {
+        public let defaultSort: SortOrder
+        public let unreadOnlyFeeds: Bool? // Absent in older konpeito responses.
+    }
 }
 public struct Article: Sendable, Decodable, Identifiable {
     public let id: Int

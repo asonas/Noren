@@ -1,5 +1,6 @@
 // Contract: feeds 1...4 have 55, 7, 3, 0 unread items (65 total).
 // Tags are returned as 2, 1; tag 1 has 62 unread, tag 2 has 55.
+// Settings enable unread_only_feeds.
 // Unread IDs are 1...65; ID 65 has no URL. IDs 66...69 are read.
 // Starred IDs are 3, 60, 66. Recommendations are 10, 57, 64; read ID 66 is excluded.
 // Feeds 1 and 2 have SVG and PNG icons; feeds 3 and 4 have none.
@@ -8,7 +9,7 @@ export const feedNames = ['雨粒の手帖', '灯台の台所', '余白の散歩
 export function seedSQL(tokenHash, articlePort) {
   const quote = value => value === null ? 'NULL' : `'${String(value).replaceAll("'", "''")}'`;
   const statements = [
-    `INSERT INTO settings (key,value) VALUES ('user_handle','"11111111-1111-4111-8111-111111111111"'),('default_sort','"desc"');`,
+    `INSERT INTO settings (key,value) VALUES ('user_handle','"11111111-1111-4111-8111-111111111111"'),('default_sort','"desc"'),('unread_only_feeds','true');`,
     `INSERT INTO api_tokens (name,secret_hash,created_at) VALUES ('Sansaku local',${quote(tokenHash)},1798000000);`,
     `INSERT INTO tags (id,name,sort_index,created_at) VALUES (1,'暮らし',20,1798000000),(2,'風景',10,1798000000);`,
   ];

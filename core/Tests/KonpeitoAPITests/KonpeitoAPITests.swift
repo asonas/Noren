@@ -50,6 +50,14 @@ final class LocalHTTPServer: @unchecked Sendable {
 }
 
 @MainActor final class KonpeitoAPITests: XCTestCase {
+    func testUnreadOnlyFeedsSetting() throws {
+        for (field, expected) in [("", nil as Bool?), (#", "unread_only_feeds":true"#, true), (#", "unread_only_feeds":false"#, false)] {
+            let json = #"{"feeds":[],"tags":[],"unread_count":0,"settings":{"default_sort":"desc""# + field + "}}"
+            let bootstrap = try snakeDecoder().decode(Bootstrap.self, from: Data(json.utf8))
+            XCTAssertEqual(bootstrap.settings.unreadOnlyFeeds, expected)
+        }
+    }
+
     func testScopeRequests() async throws {
         for (scope, stream, filter) in [
             (ItemScope.all, "all", [String: String]()),

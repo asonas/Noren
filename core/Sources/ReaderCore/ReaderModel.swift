@@ -18,6 +18,7 @@ import Observation
     private var cursor: String?
     private var moreTask: Task<Void, Never>?
     private var listedScope: ItemScope?
+    private var unreadOnlyFeeds = false
     public init(client: any KonpeitoReading) { self.client = client }
     public init(client: any KonpeitoReading, bootstrap: Bootstrap) {
         self.client = client
@@ -25,6 +26,17 @@ import Observation
         tags = bootstrap.tags
         unreadCount = bootstrap.unreadCount
         order = bootstrap.settings.defaultSort
+        unreadOnlyFeeds = bootstrap.settings.unreadOnlyFeeds ?? false
+    }
+    // Match konpeito's web sidebar; keep open feeds and tags at zero unread so reloads preserve the selected row.
+    public func sectionFeeds(_ tagID: Int?) -> [Feed] {
+        feeds.filter { feed in
+            let member = tagID.map { id in feed.tags.contains { $0.id == id } } ?? feed.tags.isEmpty
+            return member && (!unreadOnlyFeeds || feed.unreadCount > 0 || scope == .feed(feed.id))
+        }
+    }
+    public var sidebarTags: [Tag] {
+        tags.filter { !unreadOnlyFeeds || scope == .tag($0.id) || !sectionFeeds($0.id).isEmpty }
     }
     public var selectedArticle: Article? { items.first { $0.id == selectedID } }
     public func reload() async { await replace(bootstrap: true) }
@@ -57,6 +69,7 @@ import Observation
             guard ticket == generation else { return }
             if let snapshot {
                 feeds = snapshot.feeds; tags = snapshot.tags; unreadCount = snapshot.unreadCount
+                unreadOnlyFeeds = snapshot.settings.unreadOnlyFeeds ?? false
             }
             order = newOrder
             items = page.items

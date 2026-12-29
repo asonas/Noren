@@ -11,8 +11,11 @@ private actor Stub: KonpeitoReading {
     struct Call: Sendable { let scope: ItemScope; let cursor: String?; let order: KonpeitoAPI.SortOrder; let limit: Int }
     var calls: [Call] = []
     var pending: [Int: CheckedContinuation<ItemPage, any Error>] = [:]
+    var snapshot: Bootstrap?
+    func setBootstrap(_ bootstrap: Bootstrap) { snapshot = bootstrap }
     func bootstrap() async throws -> Bootstrap {
-        try snakeDecoder().decode(Bootstrap.self, from: Data(#"{"feeds":[{"id":1,"title":"feed","site_url":null,"unread_count":60,"tags":[{"id":1},{"id":2}]}],"tags":[{"id":2,"name":"second"},{"id":1,"name":"first"}],"unread_count":60,"settings":{"default_sort":"asc"}}"#.utf8))
+        if let snapshot { return snapshot }
+        return try snakeDecoder().decode(Bootstrap.self, from: Data(#"{"feeds":[{"id":1,"title":"feed","site_url":null,"unread_count":60,"tags":[{"id":1},{"id":2}]}],"tags":[{"id":2,"name":"second"},{"id":1,"name":"first"}],"unread_count":60,"settings":{"default_sort":"asc"}}"#.utf8))
     }
     func items(scope: ItemScope, order: KonpeitoAPI.SortOrder, cursor: String?, limit: Int) async throws -> ItemPage {
         let index = calls.count
@@ -28,6 +31,95 @@ private actor Stub: KonpeitoReading {
 }
 
 @MainActor final class ReaderModelTests: XCTestCase {
+    private func sidebarBootstrap(unreadOnly: Bool, unread: Int = 2) throws -> Bootstrap {
+        let json = """
+        {"feeds":[
+          {"id":3,"title":"untagged unread","unread_count":1,"tags":[]},
+          {"id":2,"title":"read","unread_count":0,"tags":[{"id":2}]},
+          {"id":1,"title":"two tags","unread_count":\(unread),"tags":[{"id":1},{"id":2}]},
+          {"id":4,"title":"untagged read","unread_count":0,"tags":[]},
+          {"id":5,"title":"another unread","unread_count":1,"tags":[{"id":1}]}
+        ],"tags":[{"id":2,"name":"second"},{"id":1,"name":"first"},{"id":3,"name":"empty"}],
+        "unread_count":\(unread + 2),"settings":{"default_sort":"desc","unread_only_feeds":\(unreadOnly)}}
+        """
+        return try snakeDecoder().decode(Bootstrap.self, from: Data(json.utf8))
+    }
+
+    func testSidebarWithSettingDisabledAndEnabled() throws {
+        let all = ReaderModel(client: Stub(), bootstrap: try sidebarBootstrap(unreadOnly: false))
+        XCTAssertEqual(all.sidebarTags.map(\.id), [2, 1, 3])
+        XCTAssertEqual(all.sectionFeeds(2).map(\.id), [2, 1])
+        XCTAssertEqual(all.sectionFeeds(1).map(\.id), [1, 5])
+        XCTAssertEqual(all.sectionFeeds(nil).map(\.id), [3, 4])
+
+        let unread = ReaderModel(client: Stub(), bootstrap: try sidebarBootstrap(unreadOnly: true))
+        XCTAssertEqual(unread.sidebarTags.map(\.id), [2, 1])
+        XCTAssertEqual(unread.sectionFeeds(2).map(\.id), [1])
+        XCTAssertEqual(unread.sectionFeeds(1).map(\.id), [1, 5])
+        XCTAssertEqual(unread.sectionFeeds(nil).map(\.id), [3])
+    }
+
+    func testSidebarKeepsSelectedFeedAndTagUntilSelectionChanges() async throws {
+        let stub = Stub()
+        let model = ReaderModel(client: stub, bootstrap: try sidebarBootstrap(unreadOnly: true, unread: 0))
+        for (index, scope) in [ItemScope.feed(1), .tag(2), .feed(4), .unread].enumerated() {
+            let select = Task { await model.select(scope) }
+            await stub.waitForCalls(index + 1)
+            await stub.finish(index, .success(try page([])))
+            await select.value
+            XCTAssertEqual(model.sectionFeeds(1).map(\.id), scope == .feed(1) ? [1, 5] : [5])
+            XCTAssertEqual(model.sectionFeeds(2).map(\.id), scope == .feed(1) ? [1] : [])
+            XCTAssertEqual(model.sidebarTags.map(\.id), scope == .feed(1) || scope == .tag(2) ? [2, 1] : [1])
+            XCTAssertEqual(model.sectionFeeds(nil).map(\.id), scope == .feed(4) ? [3, 4] : [3])
+        }
+    }
+
+    func testReloadUpdatesSidebarSettingWithBootstrap() async throws {
+        let stub = Stub()
+        let model = ReaderModel(client: stub, bootstrap: try sidebarBootstrap(unreadOnly: true))
+        await stub.setBootstrap(try sidebarBootstrap(unreadOnly: false))
+        let reload = Task { await model.reload() }
+        await stub.waitForCalls(1)
+        XCTAssertEqual(model.sectionFeeds(2).map(\.id), [1])
+        await stub.finish(0, .success(try page([])))
+        await reload.value
+        XCTAssertEqual(model.sidebarTags.map(\.id), [2, 1, 3])
+        XCTAssertEqual(model.sectionFeeds(2).map(\.id), [2, 1])
+        XCTAssertEqual(model.sectionFeeds(nil).map(\.id), [3, 4])
+        await stub.setBootstrap(try sidebarBootstrap(unreadOnly: true))
+        let nextReload = Task { await model.reload() }
+        await stub.waitForCalls(2)
+        await stub.finish(1, .success(try page([])))
+        await nextReload.value
+        XCTAssertEqual(model.sidebarTags.map(\.id), [2, 1])
+        XCTAssertEqual(model.sectionFeeds(2).map(\.id), [1])
+    }
+
+    func testReloadKeepsSelectedFeedWhenUnreadReachesZero() async throws {
+        let stub = Stub()
+        let model = ReaderModel(client: stub, bootstrap: try sidebarBootstrap(unreadOnly: true))
+        let select = Task { await model.select(.feed(1)) }
+        await stub.waitForCalls(1)
+        await stub.finish(0, .success(try page([])))
+        await select.value
+        await stub.setBootstrap(try sidebarBootstrap(unreadOnly: true, unread: 0))
+        let reload = Task { await model.reload() }
+        await stub.waitForCalls(2)
+        await stub.finish(1, .success(try page([])))
+        await reload.value
+        XCTAssertEqual(model.feeds.first { $0.id == 1 }?.unreadCount, 0)
+        XCTAssertEqual(model.sectionFeeds(1).map(\.id), [1, 5])
+        XCTAssertEqual(model.sectionFeeds(2).map(\.id), [1])
+        XCTAssertEqual(model.sidebarTags.map(\.id), [2, 1])
+        let leave = Task { await model.select(.unread) }
+        await stub.waitForCalls(3)
+        await stub.finish(2, .success(try page([])))
+        await leave.value
+        XCTAssertEqual(model.sectionFeeds(1).map(\.id), [5])
+        XCTAssertTrue(model.sectionFeeds(2).isEmpty)
+        XCTAssertEqual(model.sidebarTags.map(\.id), [1])
+    }
+
     func testSelectionPaginationReloadAndFailure() async throws {
         let stub = Stub()
         let model = ReaderModel(client: stub)
