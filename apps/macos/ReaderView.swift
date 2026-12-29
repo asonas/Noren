@@ -28,6 +28,18 @@ struct ReaderView: View {
     }
     @State private var sidebarSelection: SidebarRow? = .init(scope: .unread)
     @FocusState private var articlesFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var backdropScheme: ColorScheme {
+        guard let color = pages.backdrop?.usingColorSpace(.sRGB) else { return colorScheme }
+        func linear(_ value: CGFloat) -> Double {
+            let value = Double(value)
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(color.redComponent)
+            + 0.7152 * linear(color.greenComponent) + 0.0722 * linear(color.blueComponent)
+        return luminance < 0.179 ? .dark : .light
+    }
 
     private struct SidebarRow: Hashable {
         let scope: ItemScope
@@ -137,8 +149,24 @@ struct ReaderView: View {
                 Divider()
                 if let article = model.selectedArticle {
                     if article.url == nil { placeholder(.noURL) }
-                    else if openedID == article.id { BrowserView(browser: browser, focusOnDisplay: false) }
-                    else { placeholder(.opening) }
+                    else {
+                        let canShow = openedID == article.id
+                            ? browser.isPainted || pages.previous != nil
+                            : pages.canShowAtOnce(article.id)
+                        BrowserView(browser: browser, previous: browser.isPainted ? nil : pages.previous,
+                                    focusOnDisplay: false)
+                            .allowsHitTesting(canShow)
+                            .accessibilityHidden(!canShow)
+                            .overlay {
+                                if !canShow {
+                                    Color(nsColor: pages.backdrop ?? .textBackgroundColor)
+                                        .overlay {
+                                            if openedID != article.id || browser.isLoading { placeholder(.opening) }
+                                        }
+                                        .environment(\.colorScheme, backdropScheme)
+                                }
+                            }
+                    }
                 } else { placeholder(.unselected) }
             }
         }
@@ -153,8 +181,8 @@ struct ReaderView: View {
                 }
             }
         })
-        .task(id: openedID == model.selectedID && browser.isShowingArticle ? openedID : nil) {
-            guard openedID == model.selectedID, browser.isShowingArticle, let id = openedID else { return }
+        .task(id: openedID == model.selectedID && browser.isShowingArticle && browser.isPainted ? openedID : nil) {
+            guard openedID == model.selectedID, browser.isShowingArticle, browser.isPainted, let id = openedID else { return }
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard !Task.isCancelled else { return }
             model.markDisplayed(id)

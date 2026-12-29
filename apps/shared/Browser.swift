@@ -9,6 +9,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var title: String = ""
     private(set) var isLoading = false
     private(set) var isShowingArticle = false
+    private(set) var hasCommitted = false
+    private(set) var isPainted = false
+    @ObservationIgnored private var paintWait: Task<Void, Never>?
     private var articleResponseIsReadable = true
     private(set) var canGoBack = false
     private(set) var canGoForward = false
@@ -31,6 +34,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.websiteDataStore = dataStore
         let tracker = WebInputFocus()
         tracker.install(on: configuration.userContentController)
+        let paint = FirstPaint()
+        paint.onPaint = { [weak self] page in
+            guard let self, page === self.pages.first, !self.isAhead else { return }
+            self.isPainted = true
+            self.paintWait?.cancel()
+        }
+        paint.install(on: configuration.userContentController)
         let page = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration)
         inputTrackers[ObjectIdentifier(page)] = tracker
         append(page)
@@ -41,6 +51,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         discardPages()
         makePage()
         load(url)
+        refresh()
     }
 
     func openAhead(_ url: URL, size: CGSize) {
@@ -52,11 +63,16 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func display() {
         isAhead = false
+        if hasCommitted { waitForPaint() }
         for page in pages { page.setAllMediaPlaybackSuspended(false) }
         if needsReload { needsReload = false; reload() }
     }
 
     func discardPages() {
+        paintWait?.cancel()
+        paintWait = nil
+        hasCommitted = false
+        isPainted = false
         isAhead = false
         needsReload = false
         isShowingArticle = false
@@ -182,7 +198,19 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         show(error, in: webView)
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if webView === pages.first { isShowingArticle = articleResponseIsReadable }
+        if webView === pages.first {
+            isShowingArticle = articleResponseIsReadable
+            hasCommitted = true
+            if !isAhead { waitForPaint() }
+        }
+    }
+    private func waitForPaint() {
+        guard !isPainted, paintWait == nil else { return }
+        paintWait = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.isPainted = true
+        }
     }
     private func ignored(_ error: Error) -> Bool {
         let error = error as NSError

@@ -152,7 +152,7 @@ final class ArticlePagesTests: XCTestCase {
         let reports = server.paths.filter { $0.hasPrefix("/state?") }
         XCTAssertTrue(reports.allSatisfy { $0.contains("audio=false&web=false") })
         await pages.show(target(2, server), next: nil)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 160),
+        let window = VisibleWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 160),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
