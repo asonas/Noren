@@ -57,13 +57,15 @@ struct ReaderView: View {
         } content: {
             VStack(spacing: 0) {
                 Divider()
-                if !model.isLoadingMore && (model.isLoading || model.lastError != nil) {
+                if !model.isLoadingMore && (model.isLoading || model.lastError != nil || model.writeError != nil) {
                     HStack(spacing: 7) {
                         if model.isLoading {
                             ProgressView().controlSize(.small)
                             Text("記事を読み込み中…").foregroundStyle(.secondary)
                         } else if let error = model.lastError {
                             Text(connectionMessage(error)).foregroundStyle(.red).lineLimit(1)
+                        } else if let error = model.writeError {
+                            Text(writeMessage(error)).foregroundStyle(.red).lineLimit(1)
                         }
                     }
                     .font(.system(size: 12))
@@ -134,15 +136,22 @@ struct ReaderView: View {
             }
         }
         .background(ReaderKeys(browser: browser) { action in
-            if action != .reload { articlesFocused = true }
+            if action == .next || action == .previous { articlesFocused = true }
             Task {
                 switch action {
                 case .next: await model.selectNext()
                 case .previous: await model.selectPrevious()
                 case .reload: await model.reload()
+                case .toggleRead: model.toggleRead()
                 }
             }
         })
+        .task(id: openedID == model.selectedID && browser.isShowingArticle ? openedID : nil) {
+            guard openedID == model.selectedID, browser.isShowingArticle, let id = openedID else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled else { return }
+            model.markDisplayed(id)
+        }
         .task(id: model.selectedID) {
             openedID = nil
             browser.discardPages()

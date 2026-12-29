@@ -8,6 +8,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var url: URL?
     private(set) var title: String = ""
     private(set) var isLoading = false
+    private(set) var isShowingArticle = false
+    private var articleStatus: Int?
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     var message: String?
@@ -41,6 +43,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func discardPages() {
+        isShowingArticle = false
+        articleStatus = nil
         for page in pages { page.stopLoading() }
         observations.removeAll()
         pages.removeAll()
@@ -133,6 +137,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if webView === pages.first, navigationResponse.isForMainFrame {
+            articleStatus = (navigationResponse.response as? HTTPURLResponse)?.statusCode
+        }
         let disposition = (navigationResponse.response as? HTTPURLResponse)?
             .value(forHTTPHeaderField: "Content-Disposition")?
             .split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
@@ -144,6 +151,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if webView === pages.first { articleStatus = nil }
         inputTrackers[ObjectIdentifier(webView)]?.reset()
         if webView === pages.last { message = nil }
     }
@@ -151,13 +159,20 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         show(error, in: webView)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if webView === pages.first, !ignored(error) { isShowingArticle = false }
         show(error, in: webView)
+    }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if webView === pages.first { isShowingArticle = (articleStatus ?? 200) < 400 }
+    }
+    private func ignored(_ error: Error) -> Bool {
+        let error = error as NSError
+        return (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
+            || (error.domain == "WebKitErrorDomain" && error.code == 102)
     }
     private func show(_ error: Error, in page: WKWebView) {
         let error = error as NSError
-        guard page === pages.last,
-              !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled),
-              !(error.domain == "WebKitErrorDomain" && error.code == 102) else { return }
+        guard page === pages.last, !ignored(error) else { return }
         message = browserErrorMessage(domain: error.domain, code: error.code)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }

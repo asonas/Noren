@@ -31,7 +31,7 @@ public struct Feed: Sendable, Decodable, Identifiable {
     public let title: String
     public let customTitle: String?
     public let siteUrl: String?
-    public let unreadCount: Int
+    public var unreadCount: Int
     public let tags: [FeedTag]
     private let iconUrl: String?
     public var icon: URL? { webURL(iconUrl) }
@@ -47,6 +47,7 @@ public struct Bootstrap: Sendable, Decodable {
     public struct Settings: Sendable, Decodable {
         public let defaultSort: SortOrder
         public let unreadOnlyFeeds: Bool? // Absent in older konpeito responses.
+        public let autoMarkRead: Bool?
     }
 }
 public struct Article: Sendable, Decodable, Identifiable {
@@ -55,13 +56,15 @@ public struct Article: Sendable, Decodable, Identifiable {
     public let title: String
     public let url: URL?
     public let publishedAt: Double
-    private enum CodingKeys: String, CodingKey { case id, feedId, title, url, publishedAt }
+    public var isRead: Bool
+    private enum CodingKeys: String, CodingKey { case id, feedId, title, url, publishedAt, isRead }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
         feedId = try c.decode(Int.self, forKey: .feedId)
         title = try c.decode(String.self, forKey: .title)
         publishedAt = try c.decode(Double.self, forKey: .publishedAt)
+        isRead = try c.decodeIfPresent(Bool.self, forKey: .isRead) ?? false
         let raw = try c.decodeIfPresent(String.self, forKey: .url)
         url = webURL(raw)
     }
@@ -71,6 +74,7 @@ public struct ItemPage: Sendable, Decodable {
     public let nextCursor: String?
 }
 public protocol KonpeitoReading: Sendable {
+    func setRead(_ id: Int, to read: Bool) async throws
     func bootstrap() async throws -> Bootstrap
     func items(scope: ItemScope, order: SortOrder, cursor: String?, limit: Int) async throws -> ItemPage
 }
@@ -96,6 +100,14 @@ public final class KonpeitoClient: KonpeitoReading {
         session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }
     deinit { session.invalidateAndCancel() }
+    public func setRead(_ id: Int, to read: Bool) async throws {
+        var request = URLRequest(url: server.origin.appendingPathComponent("api/v1/items/read"), timeoutInterval: 15)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(ReadRequest(ids: [id], read: read))
+        _ = try await send(request)
+    }
+    private struct ReadRequest: Encodable { let ids: [Int]; let read: Bool }
     public func bootstrap() async throws -> Bootstrap { try await get("/api/v1/bootstrap") }
     public func items(scope: ItemScope = .unread, order: SortOrder = .desc, cursor: String? = nil, limit: Int = 50) async throws -> ItemPage {
         if scope == .recommended {
@@ -117,6 +129,16 @@ public final class KonpeitoClient: KonpeitoReading {
         parts.queryItems = query.isEmpty ? nil : query
         var request = URLRequest(url: parts.url!)
         request.httpMethod = "GET"
+        let data = try await send(request)
+        do {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(T.self, from: data)
+        }
+        catch { throw KonpeitoError.unreadableResponse }
+    }
+    private func send(_ input: URLRequest) async throws -> Data {
+        var request = input
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         let data: Data
         let response: URLResponse
@@ -129,12 +151,7 @@ public final class KonpeitoClient: KonpeitoReading {
         case 200..<300: break
         default: throw KonpeitoError.httpStatus(http.statusCode)
         }
-        do {
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            return try decoder.decode(T.self, from: data)
-        }
-        catch { throw KonpeitoError.unreadableResponse }
+        return data
     }
 }
 

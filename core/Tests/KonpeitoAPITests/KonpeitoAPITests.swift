@@ -9,6 +9,8 @@ final class LocalHTTPServer: @unchecked Sendable {
     private var received = 0
     private var bearerReceived = false
     private var target: String?
+    private var rawRequest = ""
+    var request: String { lock.withLock { rawRequest } }
     var count: Int { lock.withLock { received } }
     var hasBearer: Bool { lock.withLock { bearerReceived } }
     var requestTarget: String? { lock.withLock { target } }
@@ -17,16 +19,31 @@ final class LocalHTTPServer: @unchecked Sendable {
         listener.newConnectionHandler = { [weak self] connection in
             guard let server = self else { connection.cancel(); return }
             connection.start(queue: server.queue)
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+            Self.receiveRequest(connection) { data in
                 server.lock.withLock {
                     server.received += 1
-                    server.target = String(decoding: data ?? Data(), as: UTF8.self).split(separator: " ").dropFirst().first.map(String.init)
-                    server.bearerReceived = String(decoding: data ?? Data(), as: UTF8.self).lowercased().contains("authorization: bearer ")
+                    server.rawRequest = String(decoding: data, as: UTF8.self)
+                    server.target = String(decoding: data, as: UTF8.self).split(separator: " ").dropFirst().first.map(String.init)
+                    server.bearerReceived = String(decoding: data, as: UTF8.self).lowercased().contains("authorization: bearer ")
                 }
                 let redirect = location.map { "Location: \($0)\r\n" } ?? ""
                 let response = "HTTP/1.1 \(status) Test\r\n\(redirect)Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                 connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
             }
+        }
+    }
+    private static func receiveRequest(_ connection: NWConnection, buffered: Data = Data(),
+                                       completion: @escaping @Sendable (Data) -> Void) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, ended, error in
+            let received = buffered + (data ?? Data())
+            if let header = received.range(of: Data("\r\n\r\n".utf8)) {
+                let lines = String(decoding: received[..<header.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+                let length = lines.first { $0.lowercased().hasPrefix("content-length:") }
+                    .flatMap { Int($0.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) } ?? 0
+                if received.count >= header.upperBound + length { completion(received); return }
+            }
+            guard !ended, error == nil else { connection.cancel(); return }
+            receiveRequest(connection, buffered: received, completion: completion)
         }
     }
     static func start(status: Int = 200, body: String = "{}", location: String? = nil) async throws -> LocalHTTPServer {
@@ -50,6 +67,38 @@ final class LocalHTTPServer: @unchecked Sendable {
 }
 
 @MainActor final class KonpeitoAPITests: XCTestCase {
+    func testReadFields() throws {
+        for value in [nil, false, true] as [Bool?] {
+            let field = value.map { ",\"is_read\":\($0)" } ?? ""
+            let article = try snakeDecoder().decode(Article.self, from: Data("{\"id\":1,\"feed_id\":1,\"title\":\"t\",\"published_at\":1\(field)}".utf8))
+            XCTAssertEqual(article.isRead, value ?? false)
+            let setting = value.map { ",\"auto_mark_read\":\($0)" } ?? ""
+            let bootstrap = try snakeDecoder().decode(Bootstrap.self, from: Data("{\"feeds\":[],\"tags\":[],\"unread_count\":0,\"settings\":{\"default_sort\":\"desc\"\(setting)}}".utf8))
+            XCTAssertEqual(bootstrap.settings.autoMarkRead, value)
+        }
+    }
+    func testSetReadRequestAndErrors() async throws {
+        for read in [true, false] {
+            let server = try await LocalHTTPServer.start(body: "not JSON")
+            defer { server.stop() }
+            try await KonpeitoClient(server: KonpeitoServer(server.origin), token: "local").setRead(7, to: read)
+            XCTAssertTrue(server.request.hasPrefix("POST /api/v1/items/read HTTP/1.1"))
+            XCTAssertTrue(server.request.lowercased().contains("content-type: application/json"))
+            XCTAssertTrue(server.request.contains("Authorization: Bearer local"))
+            let body = try XCTUnwrap(server.request.components(separatedBy: "\r\n\r\n").last)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+            XCTAssertEqual(json["ids"] as? [Int], [7])
+            XCTAssertEqual(json["read"] as? Bool, read)
+        }
+        for (status, expected) in [(401, KonpeitoError.authentication), (500, .httpStatus(500))] {
+            let server = try await LocalHTTPServer.start(status: status)
+            defer { server.stop() }
+            do {
+                try await KonpeitoClient(server: KonpeitoServer(server.origin), token: "local").setRead(1, to: true)
+                XCTFail("Expected failure")
+            } catch { XCTAssertEqual(error as? KonpeitoError, expected) }
+        }
+    }
     func testUnreadOnlyFeedsSetting() throws {
         for (field, expected) in [("", nil as Bool?), (#", "unread_only_feeds":true"#, true), (#", "unread_only_feeds":false"#, false)] {
             let json = #"{"feeds":[],"tags":[],"unread_count":0,"settings":{"default_sort":"desc""# + field + "}}"

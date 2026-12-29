@@ -11,6 +11,7 @@ import Observation
     public private(set) var isLoading = false
     public private(set) var isLoadingMore = false
     public private(set) var lastError: KonpeitoError?
+    public private(set) var writeError: KonpeitoError?
     public private(set) var order: SortOrder = .desc
     public private(set) var hasMore = false
     private let client: any KonpeitoReading
@@ -19,6 +20,17 @@ import Observation
     private var moreTask: Task<Void, Never>?
     private var listedScope: ItemScope?
     private var unreadOnlyFeeds = false
+    private var autoMarkRead = false
+    private var autoStopped = false
+    private var judgedSelection = false
+    private var writeRevision = 0
+    private struct Write {
+        let feedID: Int
+        var confirmed: Bool
+        var desired: Bool
+        var task: Task<Void, Never>?
+    }
+    private var writes: [Int: Write] = [:]
     public init(client: any KonpeitoReading) { self.client = client }
     public init(client: any KonpeitoReading, bootstrap: Bootstrap) {
         self.client = client
@@ -27,6 +39,7 @@ import Observation
         unreadCount = bootstrap.unreadCount
         order = bootstrap.settings.defaultSort
         unreadOnlyFeeds = bootstrap.settings.unreadOnlyFeeds ?? false
+        autoMarkRead = bootstrap.settings.autoMarkRead == true
     }
     // Match konpeito's web sidebar; keep open feeds and tags at zero unread so reloads preserve the selected row.
     public func sectionFeeds(_ tagID: Int?) -> [Feed] {
@@ -44,6 +57,7 @@ import Observation
         if self.scope != scope {
             items = []
             selectedID = nil
+            judgedSelection = false
             cursor = nil
             hasMore = false
             listedScope = nil
@@ -59,24 +73,42 @@ import Observation
         isLoadingMore = false
         moreTask = nil
         lastError = nil
+        writeError = nil
         defer { if generation == ticket { isLoading = false } }
         do {
-            var snapshot: Bootstrap?
-            if bootstrap { snapshot = try await client.bootstrap() }
-            guard ticket == generation else { return }
-            let newOrder = snapshot?.settings.defaultSort ?? order
-            let page = try await client.items(scope: requestedScope, order: newOrder, cursor: nil, limit: 50)
-            guard ticket == generation else { return }
-            if let snapshot {
-                feeds = snapshot.feeds; tags = snapshot.tags; unreadCount = snapshot.unreadCount
-                unreadOnlyFeeds = snapshot.settings.unreadOnlyFeeds ?? false
+            while true {
+                await waitForWrites()
+                guard ticket == generation else { return }
+                let revision = writeRevision
+                var snapshot: Bootstrap?
+                if bootstrap { snapshot = try await client.bootstrap() }
+                guard ticket == generation else { return }
+                if snapshot != nil { autoStopped = false }
+                let newOrder = snapshot?.settings.defaultSort ?? order
+                let page = try await client.items(scope: requestedScope, order: newOrder, cursor: nil, limit: 50)
+                guard ticket == generation else { return }
+                if revision != writeRevision { continue }
+                if let snapshot {
+                    feeds = snapshot.feeds; tags = snapshot.tags; unreadCount = snapshot.unreadCount
+                    unreadOnlyFeeds = snapshot.settings.unreadOnlyFeeds ?? false
+                    autoMarkRead = snapshot.settings.autoMarkRead == true
+                }
+                order = newOrder
+                var refreshed = page.items
+                if let selected = selectedArticle, !refreshed.contains(where: { $0.id == selected.id }),
+                   let index = items.firstIndex(where: { $0.id == selected.id }) {
+                    let after = items.dropFirst(index + 1).first { old in refreshed.contains { $0.id == old.id } }
+                    let before = items.prefix(index).last { old in refreshed.contains { $0.id == old.id } }
+                    let position = after.flatMap { a in refreshed.firstIndex { $0.id == a.id } }
+                        ?? before.flatMap { b in refreshed.firstIndex { $0.id == b.id }.map { $0 + 1 } } ?? 0
+                    refreshed.insert(selected, at: position)
+                }
+                items = refreshed
+                listedScope = requestedScope
+                cursor = page.nextCursor
+                hasMore = cursor != nil
+                return
             }
-            order = newOrder
-            items = page.items
-            listedScope = requestedScope
-            cursor = page.nextCursor
-            hasMore = cursor != nil
-            if !items.contains(where: { $0.id == selectedID }) { selectedID = nil }
         } catch { if ticket == generation { lastError = error as? KonpeitoError ?? .connection } }
     }
     public func loadMore() async {
@@ -103,6 +135,7 @@ import Observation
     }
     public func selectArticle(_ id: Int) async {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        if selectedID != id { judgedSelection = false }
         selectedID = id
         if index >= items.count - 5 { await loadMore() }
     }
@@ -117,5 +150,62 @@ import Observation
     public func selectPrevious() async {
         guard let index = items.firstIndex(where: { $0.id == selectedID }), index > 0 else { return }
         await selectArticle(items[index - 1].id)
+    }
+    public func toggleRead() {
+        guard let article = selectedArticle else { return }
+        judgedSelection = true
+        setRead(article, to: !article.isRead)
+    }
+    public func markDisplayed(_ id: Int) {
+        guard selectedID == id, !judgedSelection else { return }
+        judgedSelection = true
+        guard autoMarkRead, !autoStopped, let article = selectedArticle else { return }
+        setRead(article, to: true)
+    }
+    private func update(_ id: Int, feedID: Int, from old: Bool, to read: Bool) {
+        guard old != read else { return }
+        if let index = items.firstIndex(where: { $0.id == id }) { items[index].isRead = read }
+        let delta = read ? -1 : 1
+        unreadCount = max(0, unreadCount + delta)
+        if let index = feeds.firstIndex(where: { $0.id == feedID }) {
+            feeds[index].unreadCount = max(0, feeds[index].unreadCount + delta)
+        }
+    }
+    private func setRead(_ article: Article, to read: Bool) {
+        guard article.isRead != read else { return }
+        writeError = nil
+        writeRevision += 1
+        update(article.id, feedID: article.feedId, from: article.isRead, to: read)
+        if writes[article.id] != nil { writes[article.id]?.desired = read; return }
+        writes[article.id] = Write(feedID: article.feedId, confirmed: article.isRead, desired: read)
+        writes[article.id]?.task = Task { await sendRead(article.id) }
+    }
+    private func sendRead(_ id: Int) async {
+        defer { writes[id] = nil }
+        while let write = writes[id], write.confirmed != write.desired {
+            let target = write.desired
+            do {
+                do { try await client.setRead(id, to: target) }
+                catch {
+                    let reason = error as? KonpeitoError ?? .connection
+                    switch reason {
+                    case .connection, .httpStatus(500...599): try await client.setRead(id, to: target)
+                    default: throw reason
+                    }
+                }
+                writes[id]?.confirmed = target
+            } catch {
+                let reason = error as? KonpeitoError ?? .connection
+                if let current = writes[id] {
+                    update(id, feedID: current.feedID, from: current.desired, to: current.confirmed)
+                }
+                writeError = reason
+                if reason == .authentication { autoStopped = true }
+                return
+            }
+        }
+    }
+    private func waitForWrites() async {
+        while let task = writes.values.compactMap(\.task).first { await task.value }
     }
 }

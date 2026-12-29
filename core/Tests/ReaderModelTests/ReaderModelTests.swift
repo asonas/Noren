@@ -8,6 +8,20 @@ private func page(_ ids: [Int], cursor: String? = nil) throws -> ItemPage {
     return try snakeDecoder().decode(ItemPage.self, from: Data("{\"items\":[\(items)]\(next)}".utf8))
 }
 private actor Stub: KonpeitoReading {
+    var readCalls: [(Int, Bool)] = []
+    var readPending: [Int: CheckedContinuation<Void, any Error>] = [:]
+    func setRead(_ id: Int, to read: Bool) async throws {
+        let index = readCalls.count
+        readCalls.append((id, read))
+        try await withCheckedThrowingContinuation { readPending[index] = $0 }
+    }
+    func waitForWrites(_ count: Int) async {
+        while readCalls.count < count { await Task.yield() }
+    }
+    func finishWrite(_ index: Int, _ error: KonpeitoError? = nil) {
+        let continuation = readPending.removeValue(forKey: index)!
+        if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+    }
     struct Call: Sendable { let scope: ItemScope; let cursor: String?; let order: KonpeitoAPI.SortOrder; let limit: Int }
     var calls: [Call] = []
     var pending: [Int: CheckedContinuation<ItemPage, any Error>] = [:]
@@ -31,6 +45,175 @@ private actor Stub: KonpeitoReading {
 }
 
 @MainActor final class ReaderModelTests: XCTestCase {
+    private func readingModel(_ stub: Stub, auto: Bool? = true) async throws -> ReaderModel {
+        let field = auto.map { ",\"auto_mark_read\":\($0)" } ?? ""
+        let snapshot = try snakeDecoder().decode(Bootstrap.self, from: Data("{\"feeds\":[{\"id\":1,\"title\":\"feed\",\"unread_count\":3,\"tags\":[{\"id\":1},{\"id\":2}]}],\"tags\":[],\"unread_count\":3,\"settings\":{\"default_sort\":\"desc\"\(field)}}".utf8))
+        await stub.setBootstrap(snapshot)
+        let model = ReaderModel(client: stub, bootstrap: snapshot)
+        let load = Task { await model.select(.unread) }
+        await stub.waitForCalls(1)
+        await stub.finish(0, .success(try page([1, 2, 3])))
+        await load.value
+        await model.selectArticle(2)
+        return model
+    }
+    func testOptimisticCountsAndCoalescing() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        model.toggleRead()
+        XCTAssertEqual(model.unreadCount, 2)
+        XCTAssertEqual(model.feeds[0].unreadCount, 2)
+        XCTAssertEqual(model.selectedArticle?.isRead, true)
+        await stub.waitForWrites(1)
+        model.toggleRead()
+        model.toggleRead()
+        model.toggleRead()
+        XCTAssertEqual(model.unreadCount, 3)
+        await stub.finishWrite(0)
+        await stub.waitForWrites(2)
+        let calls = await stub.readCalls
+        XCTAssertEqual(calls.map { $0.1 }, [true, false])
+        await stub.finishWrite(1)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(model.feeds[0].unreadCount, 3)
+    }
+    func testAutomaticReadRequiresSettingAndFreshSelection() async throws {
+        for setting in [nil, false, true] as [Bool?] {
+            let stub = Stub()
+            let model = try await readingModel(stub, auto: setting)
+            model.markDisplayed(1)
+            XCTAssertFalse(model.selectedArticle!.isRead)
+            model.markDisplayed(2)
+            XCTAssertEqual(model.selectedArticle?.isRead, setting == true)
+            guard setting == true else { continue }
+            await stub.waitForWrites(1)
+            await stub.finishWrite(0)
+            for _ in 0..<20 { await Task.yield() }
+            model.toggleRead()
+            model.markDisplayed(2)
+            XCTAssertFalse(model.selectedArticle!.isRead)
+            await stub.waitForWrites(2)
+            await stub.finishWrite(1)
+            for _ in 0..<20 { await Task.yield() }
+            await model.selectArticle(1)
+            await model.selectArticle(2)
+            model.markDisplayed(2)
+            XCTAssertTrue(model.selectedArticle!.isRead)
+            await stub.waitForWrites(3)
+            await stub.finishWrite(2)
+        }
+    }
+    func testWriteFailuresRetryAndRollback() async throws {
+        for reason in [KonpeitoError.connection, .httpStatus(500), .rateLimited, .authentication] {
+            let stub = Stub()
+            let model = try await readingModel(stub)
+            model.toggleRead()
+            await stub.waitForWrites(1)
+            await stub.finishWrite(0, reason)
+            let retry = reason == .connection || reason == .httpStatus(500)
+            if retry {
+                await stub.waitForWrites(2)
+                await stub.finishWrite(1, reason)
+            }
+            while model.writeError == nil { await Task.yield() }
+            XCTAssertEqual(model.writeError, reason)
+            XCTAssertFalse(model.selectedArticle!.isRead)
+            XCTAssertEqual(model.unreadCount, 3)
+            XCTAssertEqual(model.feeds[0].unreadCount, 3)
+            let count = await stub.readCalls.count
+            XCTAssertEqual(count, retry ? 2 : 1)
+            if reason == .authentication {
+                await model.selectArticle(1)
+                model.markDisplayed(1)
+                XCTAssertFalse(model.selectedArticle!.isRead)
+                let reload = Task { await model.reload() }
+                await stub.waitForCalls(2)
+                await stub.finish(1, .success(try page([1, 2, 3])))
+                await reload.value
+                XCTAssertNil(model.writeError)
+                await model.selectArticle(2)
+                model.markDisplayed(2)
+                XCTAssertTrue(model.selectedArticle!.isRead)
+                await stub.waitForWrites(2)
+                await stub.finishWrite(1)
+            }
+        }
+    }
+    func testReloadRetainsMissingSelectionAtItsPosition() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        let reload = Task { await model.reload() }
+        await stub.waitForCalls(2)
+        await stub.finish(1, .success(try page([1, 3])))
+        await reload.value
+        XCTAssertEqual(model.items.map(\.id), [1, 2, 3])
+        XCTAssertEqual(model.selectedID, 2)
+        await model.selectNext()
+        XCTAssertEqual(model.selectedID, 3)
+        let next = Task { await model.reload() }
+        await stub.waitForCalls(3)
+        await stub.finish(2, .success(try page([1, 3])))
+        await next.value
+        XCTAssertEqual(model.items.map(\.id), [1, 3])
+    }
+    func testReloadWaitsForWritesAndRetriesStaleRead() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        let reload = Task { await model.reload() }
+        await stub.waitForCalls(2)
+        model.toggleRead()
+        await stub.waitForWrites(1)
+        await stub.finish(1, .success(try page([1, 2, 3])))
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(model.unreadCount, 2)
+        XCTAssertTrue(model.selectedArticle!.isRead)
+        let count = await stub.calls.count
+        XCTAssertEqual(count, 2)
+        let snapshot = try snakeDecoder().decode(Bootstrap.self, from: Data(#"{"feeds":[{"id":1,"title":"feed","unread_count":2,"tags":[]}],"tags":[],"unread_count":2,"settings":{"default_sort":"desc"}}"#.utf8))
+        await stub.setBootstrap(snapshot)
+        await stub.finishWrite(0)
+        await stub.waitForCalls(3)
+        await stub.finish(2, .success(try page([1, 3])))
+        await reload.value
+        XCTAssertEqual(model.unreadCount, 2)
+        XCTAssertEqual(model.feeds[0].unreadCount, 2)
+        XCTAssertTrue(model.selectedArticle!.isRead)
+    }
+    func testReloadStartsAfterPendingWriteAndSkipsMatchingFinalState() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        model.toggleRead()
+        await stub.waitForWrites(1)
+        model.toggleRead()
+        model.toggleRead()
+        let reload = Task { await model.reload() }
+        for _ in 0..<20 { await Task.yield() }
+        let count = await stub.calls.count
+        XCTAssertEqual(count, 1)
+        await stub.finishWrite(0)
+        await stub.waitForCalls(2)
+        let writes = await stub.readCalls.count
+        XCTAssertEqual(writes, 1)
+        await stub.finish(1, .success(try page([1, 3])))
+        await reload.value
+        XCTAssertTrue(model.selectedArticle!.isRead)
+    }
+    func testRollbackAfterScopeChangeKeepsFeedCounts() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub)
+        model.toggleRead()
+        await stub.waitForWrites(1)
+        let change = Task { await model.select(.feed(9)) }
+        while model.scope != .feed(9) { await Task.yield() }
+        XCTAssertTrue(model.items.isEmpty)
+        await stub.finishWrite(0, .rateLimited)
+        await stub.waitForCalls(2)
+        await stub.finish(1, .success(try page([])))
+        await change.value
+        XCTAssertEqual(model.unreadCount, 3)
+        XCTAssertEqual(model.feeds[0].unreadCount, 3)
+        XCTAssertEqual(model.writeError, .rateLimited)
+    }
     private func sidebarBootstrap(unreadOnly: Bool, unread: Int = 2) throws -> Bootstrap {
         let json = """
         {"feeds":[

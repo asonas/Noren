@@ -9,7 +9,8 @@ final class ReaderShortcutTests: XCTestCase {
         XCTAssertEqual(key("j"), .next)
         XCTAssertEqual(key("k"), .previous)
         XCTAssertEqual(key("r"), .reload)
-        for text in ["J", "K", "R", "f", "m", ";", ""] { XCTAssertNil(key(text)) }
+        XCTAssertEqual(key("m"), .toggleRead)
+        for text in ["J", "K", "R", "f", ";", ""] { XCTAssertNil(key(text)) }
         for index in 0..<6 {
             var flags = [false, true, false, false, false, false]
             flags[index].toggle()

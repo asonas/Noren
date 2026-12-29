@@ -1,7 +1,7 @@
 import Foundation
 
 enum ReaderShortcut: Equatable {
-    case next, previous, reload
+    case next, previous, reload, toggleRead
 }
 
 func readerShortcut(characters: String, hasModifiers: Bool, readerIsKey: Bool,
@@ -12,6 +12,7 @@ func readerShortcut(characters: String, hasModifiers: Bool, readerIsKey: Bool,
     case "j": return .next
     case "k": return .previous
     case "r": return .reload
+    case "m": return .toggleRead
     default: return nil
     }
 }

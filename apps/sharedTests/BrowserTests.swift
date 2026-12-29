@@ -3,6 +3,33 @@ import XCTest
 
 @MainActor
 final class BrowserTests: XCTestCase {
+    func testArticleHTTPStatusAndIframe() async throws {
+        let server = try await LocalPages.start([
+            "/ok": .init(), "/redirect": .init(status: 302, location: "/ok"),
+            "/missing": .init(status: 404), "/error": .init(status: 500),
+            "/frame": .init(body: "<html><iframe src='/missing'></iframe></html>")
+        ])
+        defer { server.stop() }
+        let browser = Browser(dataStore: .nonPersistent())
+        for (path, expected) in [("/ok", true), ("/redirect", true), ("/missing", false), ("/error", false), ("/frame", true)] {
+            browser.openArticle(server.url(path))
+            let deadline = Date().addingTimeInterval(10)
+            while Date() < deadline {
+                if browser.pages.first?.url == server.url(path == "/redirect" ? "/ok" : path), browser.pages.first?.isLoading == false { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(browser.isShowingArticle, expected, path)
+        }
+        XCTAssertTrue(server.paths.contains("/missing"))
+        let closed = try await LocalPages.start([:])
+        let url = closed.url("/unreachable")
+        closed.stop()
+        browser.openArticle(url)
+        let deadline = Date().addingTimeInterval(10)
+        while browser.message == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(browser.message)
+        XCTAssertFalse(browser.isShowingArticle)
+    }
     func testNewArticleReplacesPagesAndKeepsDataStore() {
         let store = WKWebsiteDataStore.nonPersistent()
         let browser = Browser(dataStore: store)

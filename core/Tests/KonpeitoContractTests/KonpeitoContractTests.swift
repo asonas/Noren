@@ -70,6 +70,22 @@ import KonpeitoAPI
         }
         do { _ = try await KonpeitoClient(server: server, token: "wrong-token").bootstrap(); XCTFail("Expected authentication failure") }
         catch { XCTAssertEqual(error as? KonpeitoError, .authentication) }
+        for _ in 0..<2 {
+            try await client.setRead(1, to: true)
+            let read = try await client.bootstrap()
+            XCTAssertEqual(read.unreadCount, initial.unreadCount - 1)
+            XCTAssertEqual(read.feeds.first { $0.id == 1 }?.unreadCount, 54)
+            let unread = try await client.items(scope: .feed(1), limit: 100)
+            XCTAssertFalse(unread.items.contains { $0.id == 1 })
+        }
+        do {
+            try await KonpeitoClient(server: server, token: "wrong-token").setRead(1, to: false)
+            XCTFail("Expected authentication failure")
+        } catch { XCTAssertEqual(error as? KonpeitoError, .authentication) }
+        let unchanged = try await client.bootstrap()
+        XCTAssertEqual(unchanged.unreadCount, initial.unreadCount - 1)
+        XCTAssertEqual(unchanged.feeds.first { $0.id == 1 }?.unreadCount, 54)
+        try await client.setRead(1, to: false)
         let final = try await client.bootstrap()
         XCTAssertEqual(final.unreadCount, initial.unreadCount)
         XCTAssertEqual(final.feeds.map(\.unreadCount), initial.feeds.map(\.unreadCount))

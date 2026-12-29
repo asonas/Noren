@@ -3,6 +3,14 @@ import Observation
 import KonpeitoAPI
 import ReaderCore
 
+func writeMessage(_ error: KonpeitoError) -> String {
+    switch error {
+    case .authentication, .rateLimited, .connection: return connectionMessage(error)
+    case .httpStatus(let code): return "既読を保存できませんでした (\(code))"
+    default: return "既読を保存できませんでした"
+    }
+}
+
 #if NOREN_LOCAL
 private final class LocalTokens {
     private var values: [KonpeitoServer: String] = [:]

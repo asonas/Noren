@@ -16,7 +16,7 @@
 ## 作り方
 
 macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
-`Noren` は konpeito の記事を選んで元のページを読むアプリ。左の列には、すべて、未読、ブックマーク、おすすめと、タグごとのフィードが並ぶ。konpeito の設定「未読の記事があるフィードだけ表示する」にも従う。既読や星、閲覧記録は書かない。
+`Noren` は konpeito の記事を選んで元のページを読むアプリ。左の列には、すべて、未読、ブックマーク、おすすめと、タグごとのフィードが並ぶ。konpeito の設定「未読の記事があるフィードだけ表示する」にも従う。既読は konpeito に書く。星と閲覧記録は書かない。
 `NorenLoginCheck` は、内蔵ブラウザのログインが終了後も残るかを手で確認する段階 0 のアプリ。
 
 - `mise run generate`: Xcode プロジェクトを生成する。
@@ -39,3 +39,5 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 `apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Noren.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
 
 Noren は最初に接続先とアクセストークンを設定する。あとから Command+, で変更できる。`j` と `k` で記事を選び、`r` または Command+R で一覧を読み直す。両アプリのサイトログインの保存先は別々。
+
+`m` で既読と未読を切り替える。konpeito の設定「記事を開いたら既読にする」が入っていれば、元のページが表示されて 1 秒たった記事を既読にする。

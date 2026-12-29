@@ -1,0 +1,48 @@
+import Foundation
+import Network
+
+final class LocalPages: @unchecked Sendable {
+    struct Page: Sendable {
+        var status = 200
+        var body = "<html><body>article</body></html>"
+        var location: String? = nil
+    }
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "Noren.test.pages")
+    private let lock = NSLock()
+    private var received: [String] = []
+    var paths: [String] { lock.withLock { received } }
+    private init(_ listener: NWListener, pages: [String: Page]) {
+        self.listener = listener
+        listener.newConnectionHandler = { [weak self] connection in
+            guard let self else { connection.cancel(); return }
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [self] data, _, _, _ in
+                let path = String(decoding: data ?? Data(), as: UTF8.self).split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+                lock.withLock { received.append(path) }
+                let page = pages[path] ?? Page(status: 404)
+                let location = page.location.map { "Location: \($0)\r\n" } ?? ""
+                let response = "HTTP/1.1 \(page.status) Test\r\n\(location)Content-Type: text/html\r\nContent-Length: \(page.body.utf8.count)\r\nConnection: close\r\n\r\n\(page.body)"
+                connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+    }
+    static func start(_ pages: [String: Page]) async throws -> LocalPages {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let server = LocalPages(try NWListener(using: parameters), pages: pages)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            server.listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: continuation.resume()
+                case .failed(let error): continuation.resume(throwing: error)
+                default: break
+                }
+            }
+            server.listener.start(queue: server.queue)
+        }
+        return server
+    }
+    func url(_ path: String) -> URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)\(path)")! }
+    func stop() { listener.cancel() }
+}
