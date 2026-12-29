@@ -35,6 +35,6 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 
 `build/derived.noindex/Build/Products/Release/SansakuLoginCheck.app` を開き、自分で note.com にログインして、通常終了、強制終了、Mac の再起動の後にログインが残るかを確認する。自動確認は Mac の再起動や note.com のログインそのものを検証しない。開始 URL は実行ファイルへの `-startURL <url>` でも指定できる。
 
-`apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Sansaku.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
+`apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Noren.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
 
 Sansaku は最初に接続先とアクセストークンを設定する。あとから Command+, で変更できる。`j` と `k` で記事を選び、`r` または Command+R で一覧を読み直す。両アプリのサイトログインの保存先は別々。

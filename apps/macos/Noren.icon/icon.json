@@ -1,0 +1,61 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "extended-srgb:1.000000,0.937255,0.862745,1.000000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "extended-srgb:0.074510,0.074510,0.133333,1.000000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Bookmark.png",
+          "name": "Bookmark"
+        },
+        {
+          "image-name": "Pages.png",
+          "name": "Pages"
+        },
+        {
+          "image-name": "Cover.png",
+          "name": "Cover"
+        },
+        {
+          "image-name": "Circle.png",
+          "name": "Circle"
+        },
+        {
+          "image-name": "Dye.png",
+          "name": "Dye"
+        },
+        {
+          "image-name": "Loops.png",
+          "name": "Loops"
+        },
+        {
+          "image-name": "Bamboo.png",
+          "name": "Bamboo"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.18
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "specular": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
