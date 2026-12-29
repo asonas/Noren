@@ -133,6 +133,27 @@ struct ReaderView: View {
             .navigationSplitViewColumnWidth(min: 230, ideal: 320)
         } detail: {
             VStack(spacing: 0) {
+                if let article = model.selectedArticle {
+                    if article.url == nil { placeholder(.noURL) }
+                    else {
+                        let canShow = openedID == article.id
+                            ? browser.isPainted || pages.previous != nil
+                            : pages.canShowAtOnce(article.id)
+                        BrowserView(browser: browser, previous: browser.isPainted ? nil : pages.previous,
+                                    focusOnDisplay: false)
+                            .allowsHitTesting(canShow)
+                            .accessibilityHidden(!canShow)
+                            .overlay {
+                                if !canShow {
+                                    Color(nsColor: pages.backdrop ?? .textBackgroundColor)
+                                        .overlay {
+                                            if openedID != article.id || browser.isLoading { placeholder(.opening) }
+                                        }
+                                        .environment(\.colorScheme, backdropScheme)
+                                }
+                            }
+                    }
+                } else { placeholder(.unselected) }
                 Divider()
                 HStack(spacing: 10) {
                     Button { browser.goBack() } label: { Image(systemName: "chevron.left").frame(width: 22, height: 22) }
@@ -159,29 +180,7 @@ struct ReaderView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .buttonStyle(.borderless).padding(8).background(.bar)
-                Divider()
-                if let article = model.selectedArticle {
-                    if article.url == nil { placeholder(.noURL) }
-                    else {
-                        let canShow = openedID == article.id
-                            ? browser.isPainted || pages.previous != nil
-                            : pages.canShowAtOnce(article.id)
-                        BrowserView(browser: browser, previous: browser.isPainted ? nil : pages.previous,
-                                    focusOnDisplay: false)
-                            .allowsHitTesting(canShow)
-                            .accessibilityHidden(!canShow)
-                            .overlay {
-                                if !canShow {
-                                    Color(nsColor: pages.backdrop ?? .textBackgroundColor)
-                                        .overlay {
-                                            if openedID != article.id || browser.isLoading { placeholder(.opening) }
-                                        }
-                                        .environment(\.colorScheme, backdropScheme)
-                                }
-                            }
-                    }
-                } else { placeholder(.unselected) }
+                .buttonStyle(.borderless).padding(.vertical, 4).padding(.horizontal, 8).background(.bar)
             }
         }
         .background(ReaderKeys(browser: browser) { action in
