@@ -9,10 +9,10 @@ shift
 xcodegen generate >&2
 xcodebuild archive -project Sansaku.xcodeproj -scheme Sansaku -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath build/release.noindex/derived \
-  -archivePath "$output/Sansaku.xcarchive" ARCHS=arm64 "$@" >&2
-xcodebuild -exportArchive -archivePath "$output/Sansaku.xcarchive" \
+  -archivePath "$output/Noren.xcarchive" ARCHS=arm64 "$@" >&2
+xcodebuild -exportArchive -archivePath "$output/Noren.xcarchive" \
   -exportOptionsPlist scripts/ExportOptions.plist -exportPath "$output/export" >&2
-app="$output/export/Sansaku.app"
+app="$output/export/Noren.app"
 fail() { echo "$1: $2" >&2; exit 1; }
 verify_signature() {
   local file="$1" signature

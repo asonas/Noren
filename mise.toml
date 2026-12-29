@@ -30,9 +30,10 @@ run = "xcodebuild -project Sansaku.xcodeproj -scheme SansakuSharedTests -derived
 [tasks."check:login-persistence"]
 depends = ["build:login-check"]
 env = { DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer" }
-run = "node scripts/check-login-persistence.mjs build/derived.noindex/Build/Products/Release/SansakuLoginCheck.app/Contents/MacOS/SansakuLoginCheck"
+run = "node scripts/check-login-persistence.mjs build/derived.noindex/Build/Products/Release/NorenLoginCheck.app/Contents/MacOS/NorenLoginCheck"
 
-[tasks."build:sansaku"]
+[tasks."build:noren"]
+alias = ["build:sansaku"]
 depends = ["generate"]
 env = { DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer" }
 run = "xcodebuild -project Sansaku.xcodeproj -scheme Sansaku -configuration Release -derivedDataPath build/derived.noindex -destination 'platform=macOS' build"

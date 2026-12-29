@@ -7,4 +7,4 @@ file=apps/macos/Version.xcconfig
 build="$(sed -n 's/^CURRENT_PROJECT_VERSION = \([0-9]*\)$/\1/p' "$file")"
 [[ "$build" =~ ^[0-9]+$ ]] || { echo 'Version.xcconfig の build 番号を確認してください。' >&2; exit 1; }
 printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\n' "$version" "$((10#$build + 1))" > "$file"
-echo "Sansaku $version (build $((10#$build + 1)))"
+echo "Noren $version (build $((10#$build + 1)))"

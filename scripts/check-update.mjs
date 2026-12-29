@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { generateKeyPairSync } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdir, rm, writeFile, readFile, readdir } from 'node:fs/promises';
+import { mkdir, rm, writeFile, readFile, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 process.chdir(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
 const bundleID = 'as.ason.SansakuUpdateCheck';
 const root = resolve('build/update-check.noindex');
+const updateZip = 'Noren-0.0.2.zip';
+const appPath = 'export/Noren.app';
+const executablePath = 'Contents/MacOS/Noren';
 const bin = resolve('build/release.noindex/derived/SourcePackages/artifacts/sparkle/Sparkle/bin');
 const children = new Set();
 const requests = [];
@@ -63,7 +66,7 @@ const server = createServer(async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   try {
     const path = new URL(request.url, base).pathname;
-    const name = path === '/appcast.xml' ? 'appcast.xml' : path === '/Sansaku-0.0.2.zip' ? 'Sansaku-0.0.2.zip' : null;
+    const name = path === '/appcast.xml' ? 'appcast.xml' : path === `/${updateZip}` ? updateZip : null;
     if (!name) { response.writeHead(404).end(); return; }
     const data = await readFile(join(root, 'feed', name));
     response.setHeader('Content-Type', name.endsWith('.xml') ? 'application/xml' : 'application/zip');
@@ -75,7 +78,7 @@ async function cleanup() {
   const stopped = await Promise.allSettled([...children].map(stop));
   await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
   // Sparkle may reopen the updated copy; only this run's executable may be terminated.
-  const executable = join(root, '0.0.1/export/Sansaku.app/Contents/MacOS/Sansaku');
+  const executable = join(root, '0.0.1', appPath, executablePath);
   const processes = await run('ps', ['-axo', 'pid=,command=']);
   for (const line of processes.split('\n')) {
     const match = line.trim().match(/^(\d+)\s+(.+)$/);
@@ -129,20 +132,27 @@ try {
       `PRODUCT_BUNDLE_IDENTIFIER=${bundleID}`, `MARKETING_VERSION=${version}`, `CURRENT_PROJECT_VERSION=${build}`,
       `UPDATE_FEED_URL=${base}/appcast.xml`, `UPDATE_PUBLIC_KEY=${key}`]);
     const app = output.split('\n').at(-1);
-    if (app !== join(root, version, 'export/Sansaku.app')) throw new Error('build-release.sh が予期しない app パスを返しました');
-    const identity = await run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', join(app, 'Contents/Info.plist')]);
-    if (identity !== bundleID) throw new Error('確認用 bundle ID が適用されていません');
+    if (app !== join(root, version, appPath)) throw new Error('build-release.sh が予期しない app パスを返しました');
+    const info = JSON.parse(await run('plutil', ['-convert', 'json', '-o', '-', join(app, 'Contents/Info.plist')]));
+    if (info.CFBundleIdentifier !== bundleID) throw new Error('確認用 bundle ID が適用されていません');
+    for (const key of ['CFBundleName', 'CFBundleDisplayName', 'CFBundleExecutable', 'CFBundleIconName']) {
+      if (info[key] !== 'Noren') throw new Error(`${key} が Noren ではありません`);
+    }
+    for (const name of ['Noren.icns', 'Assets.car']) {
+      const file = await stat(join(app, 'Contents/Resources', name));
+      if (!file.isFile() || !file.size) throw new Error(`${name} を確認できません`);
+    }
     apps.push(app);
   }
   step('配信: 新版 ZIP と署名付き appcast を作成');
-  await run('ditto', ['-c', '-k', '--keepParent', apps[1], join(root, 'feed/Sansaku-0.0.2.zip')]);
+  await run('ditto', ['-c', '-k', '--keepParent', apps[1], join(root, 'feed', updateZip)]);
   await run(join(bin, 'generate_appcast'), ['--ed-key-file', keyFile, '--maximum-deltas', '0', '--download-url-prefix', `${base}/`, join(root, 'feed')]);
   step('更新: 旧版を直接起動し ZIP の取得を待機');
-  const executable = join(apps[0], 'Contents/MacOS/Sansaku');
+  const executable = join(apps[0], executablePath);
   const old = start(executable, ['-SUEnableAutomaticChecks', 'YES', '-SUAutomaticallyUpdate', 'YES']);
   await waitFor('ZIP 取得', async () => {
     if (!children.has(old)) throw new Error(`更新前に旧版が終了しました\n${lastLines(old.output)}`);
-    return requests.some(request => request === 'GET /Sansaku-0.0.2.zip');
+    return requests.includes(`GET /${updateZip}`);
   });
   step('更新: Sparkle updater の登録を待機');
   await waitFor('updater 登録', async () => (await run('launchctl', ['list'])).includes(`${bundleID}-sparkle-updater`));

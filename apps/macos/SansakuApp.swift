@@ -7,7 +7,7 @@ import WebKit
     @State private var didRestore = false
 
     var body: some Scene {
-        Window("Sansaku", id: "reader") {
+        Window("Noren", id: "reader") {
             Group {
                 if let model = connection.model { ReaderView(model: model).id(ObjectIdentifier(model)) }
                 else { ConnectionView(connection: connection) }

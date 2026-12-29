@@ -21,6 +21,7 @@ packages:
 targets:
   Sansaku:
     type: application
+    productName: Noren
     platform: macOS
     sources:
       - path: apps/shared
@@ -43,6 +44,7 @@ targets:
         product: ReaderCore
     settings:
       base:
+        PRODUCT_NAME: Noren
         PRODUCT_BUNDLE_IDENTIFIER: as.ason.Sansaku
         ASSETCATALOG_COMPILER_APPICON_NAME: Noren
         UPDATE_FEED_URL: https://github.com/asonas/Sansaku/releases/latest/download/appcast.xml
@@ -50,7 +52,7 @@ targets:
     info:
       path: apps/macos/Info.plist
       properties:
-        CFBundleDisplayName: Sansaku
+        CFBundleDisplayName: $(PRODUCT_NAME)
         LSApplicationCategoryType: public.app-category.news
         SUFeedURL: $(UPDATE_FEED_URL)
         SUPublicEDKey: $(UPDATE_PUBLIC_KEY)
@@ -63,17 +65,19 @@ targets:
           NSAllowsArbitraryLoadsInWebContent: true
   SansakuLoginCheck:
     type: application
+    productName: NorenLoginCheck
     platform: macOS
     sources: [apps/shared, apps/login-check]
     settings:
       base:
+        PRODUCT_NAME: NorenLoginCheck
         PRODUCT_BUNDLE_IDENTIFIER: as.ason.SansakuLoginCheck
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1
     info:
       path: apps/login-check/Info.plist
       properties:
-        CFBundleDisplayName: Sansaku ログイン確認
+        CFBundleDisplayName: Noren ログイン確認
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSAppTransportSecurity:

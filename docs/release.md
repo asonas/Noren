@@ -1,17 +1,20 @@
-# Sansaku の版を公開する
+# Noren の版を公開する
 
 版と build 番号は `apps/macos/Version.xcconfig` だけで管理する。署名付き tag と、その commit から作った ZIP、appcast を同じ GitHub Release に置く。
 アプリは `https://github.com/asonas/Sansaku/releases/latest/download/appcast.xml` を読み、そこに書かれた ZIP で更新する。リポジトリは公開が必要。
+旧名の Sansaku から更新できるように、Bundle ID と Sparkle の署名鍵のアカウントは `as.ason.Sansaku`、配布元は `asonas/Sansaku` のまま使う。
 
 ## 配布するファイル
 
 | ファイル | 用途 | 作るコマンド |
 |---|---|---|
-| `build/release.noindex/<版>/Sansaku-<版>.zip` | 初回インストールと Sparkle の更新 | `mise run release` |
+| `build/release.noindex/<版>/Noren-<版>.zip` | 初回インストールと Sparkle の更新 | `mise run release` |
 | `build/release.noindex/<版>/appcast.xml` | 版、ダウンロード先、更新署名の通知 | `mise run release` |
 | `build/release.noindex/<版>/commit` | ビルドした commit と origin の tag の照合 | `mise run release` |
 
-ZIP には Developer ID で署名し、公証して staple した arm64 の `Sansaku.app` が入る。初回は ZIP を展開し、アプリを Applications に置く。
+ZIP には Developer ID で署名し、公証して staple した arm64 の `Noren.app` が入る。初回は ZIP を展開し、アプリを Applications に置く。
+
+旧名の `Sansaku.app` から Sparkle で更新すると、表示名と実行ファイル名は `Noren` に変わり、インストール先のファイル名は `Sansaku.app` のまま残る。
 
 ## 1 台に 1 回すること
 
@@ -29,7 +32,7 @@ ZIP には Developer ID で署名し、公証して staple した arm64 の `San
 2. ビルドする commit に署名付き tag を付けて origin に送る。
 
    ```bash
-   git tag -s v<x.y.z> -m "Sansaku <x.y.z>"
+   git tag -s v<x.y.z> -m "Noren <x.y.z>"
    git push origin main v<x.y.z>
    ```
 
@@ -49,7 +52,7 @@ ZIP には Developer ID で署名し、公証して staple した arm64 の `San
 
 ## 覚えておくこと
 
-- 開発用ビルド (`build:sansaku`、Apple Development 署名) で保存した konpeito のトークンを、配布版 (Developer ID 署名) が初めて読む時は、macOS が Keychain の許可を 1 回聞く。「常に許可」を選ぶと、その後の更新では聞かれない。
+- 開発用ビルド (`build:noren`、Apple Development 署名) で保存した konpeito のトークンを、配布版 (Developer ID 署名) が初めて読む時は、macOS が Keychain の許可を 1 回聞く。「常に許可」を選ぶと、その後の更新では聞かれない。
 - アプリは更新を知らせ、利用者が選ぶとインストールする。通常のアプリ設定には `SUAutomaticallyUpdate` を置かない。
 - Sparkle は build 番号で比較し、古い版へ戻さない。悪い版を出したら、修正版を大きい build 番号で出す。
 - Sparkle、署名、書き出し方を変えたら `mise run check:update` を実行する。`build/update-check.noindex/` に 0.0.1 と 0.0.2 を作り、localhost と一時 Ed25519 鍵で実際の置換と起動を確認する。公開、公証、Sparkle の keychain 鍵は使わない。アプリの書き出しには設定済みの Developer ID 署名環境が必要。

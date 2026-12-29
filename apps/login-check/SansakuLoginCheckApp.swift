@@ -9,7 +9,7 @@ struct SansakuLoginCheckApp: App {
     @State private var browser = Browser(dataStore: WKWebsiteDataStore(forIdentifier: storeID))
 
     var body: some Scene {
-        Window("Sansaku ログイン確認", id: "login-check") {
+        Window("Noren ログイン確認", id: "login-check") {
             LoginCheckView(browser: browser)
         }
         .defaultSize(width: 1200, height: 850)

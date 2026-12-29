@@ -5,7 +5,7 @@ fail() { echo "$*" >&2; exit 1; }
 version="$(sed -n 's/^MARKETING_VERSION = //p' apps/macos/Version.xcconfig)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Version.xcconfig の版を確認してください。'
 output="build/release.noindex/$version"
-zip="$output/Sansaku-$version.zip"
+zip="$output/Noren-$version.zip"
 notes="build/release-notes-$version.md"
 [[ -f "$zip" && -f "$output/appcast.xml" && -f "$output/commit" ]] || fail 'mise run release で配布物を作ってください。'
 [[ -f "$notes" ]] || fail "$notes を書いてください。"
@@ -15,11 +15,11 @@ refs="$(git ls-remote --tags origin "refs/tags/v$version" "refs/tags/v$version^{
 remote_commit="$(awk '$2 ~ /\^\{\}$/ {print $1; found=1} END {if (!found) print first} NR==1 {first=$1}' <<< "$refs")"
 [[ -n "$remote_commit" && "$remote_commit" == "$(cat "$output/commit")" ]] || fail "ビルドした commit に署名付き tag v$version を付け、origin に push してください。"
 gh release create "v$version" "$zip" "$output/appcast.xml" --repo asonas/Sansaku \
-  --verify-tag --latest --title "Sansaku $version" --notes-file "$notes"
+  --verify-tag --latest --title "Noren $version" --notes-file "$notes"
 for ((attempt=0; attempt<=12; attempt++)); do
   if ax https://github.com/asonas/Sansaku/releases/latest/download/appcast.xml -f -o "$output/public-appcast.xml" \
     && cmp -s "$output/appcast.xml" "$output/public-appcast.xml"; then
-    echo "Sansaku $version の公開 appcast を確認しました。"
+    echo "Noren $version の公開 appcast を確認しました。"
     exit 0
   fi
   if (( attempt < 12 )); then sleep 5; fi
