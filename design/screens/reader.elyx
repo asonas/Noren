@@ -1,0 +1,716 @@
+import "design/tokens/colors.elyx" as c
+import "design/tokens/spacing.elyx" as s
+import "design/components/sidebarRow.elyx" as side
+import "design/components/articleRow.elyx" as row
+import "design/blocks/toolbar.elyx" as browser
+import "design/assets/sidebar.left.png" as toggle
+import "design/assets/ume.svg" as ume
+import "design/assets/kyoto.jpg" as kyotoPhoto
+
+reader = frame {
+  meta: {code: "apps/macos/ReaderView.swift#ReaderView"},
+  left: 0px,
+  top: 0px,
+  width: 1280px,
+  height: 844px,
+  layout: {stack: {}},
+  fill: c.ui.paper,
+  border: rgb(0%, 0%, 0%, 14.5098%),
+  shadow: {
+    drop-shadow: {
+      color: rgb(6.2745%, 8.2353%, 13.3333%, 15.6863%),
+      offset: point(0px, 12px),
+      blur-radius: 36px
+    }
+  },
+  corner-radius: 12px,
+  overflow: .clip,
+  children: [sidebar, main],
+
+  sidebar = frame {
+    width: s.space.sidebar,
+    height: 100%,
+    layout: {stack: {direction: .column}},
+    fill: c.ui.sidebar,
+    border: {color: c.ui.divider, sides: .right},
+    padding: [0px, s.space.inset],
+    children: [
+      controls,
+      allArticles,
+      unread,
+      bookmarks,
+      recommended,
+      techSection,
+      designSection,
+      travelSection,
+      livingSection,
+      newsSection,
+      uncategorizedSection
+    ],
+
+    controls = frame {
+      width: 100%,
+      height: 60px,
+      layout: {stack: {justify-content: .space-between, align-items: .center}},
+      padding: [0px, s.space.gap, 8px],
+      children: [lights, collapse],
+
+      lights = frame {
+        layout: {stack: {item-gap: s.space.inset}},
+        children: [close, minimize, zoom],
+
+        close = shape {
+          width: 12px,
+          height: 12px,
+          fill: rgb(100%, 37.2549%, 34.1176%),
+          border: rgb(0%, 0%, 0%, 7.8431%),
+          type: .ellipse
+        }
+
+        minimize = shape {
+          width: 12px,
+          height: 12px,
+          fill: rgb(99.6078%, 73.7255%, 18.0392%),
+          border: rgb(0%, 0%, 0%, 7.8431%),
+          type: .ellipse
+        }
+
+        zoom = shape {
+          width: 12px,
+          height: 12px,
+          fill: rgb(15.6863%, 78.4314%, 25.098%),
+          border: rgb(0%, 0%, 0%, 7.8431%),
+          type: .ellipse
+        }
+      }
+
+      collapse = asset {
+        width: 24px,
+        height: 24px,
+        opacity: 0.62,
+        contents: toggle
+      }
+    }
+
+    unread = frame : side.current {
+      count {
+        contents: "57"
+      }
+
+      label {
+        contents: "未読の記事"
+      }
+    }
+
+    tech = frame : side.plainRow {}
+
+    design = frame : side.plainRow {
+      count {
+        contents: "9"
+      }
+
+      label {
+        contents: "デザイン"
+      }
+    }
+
+    travel = frame : side.plainRow {
+      count {
+        contents: "7"
+      }
+
+      label {
+        contents: "旅と街歩き"
+      }
+    }
+
+    living = frame : side.plainRow {
+      count {
+        contents: "8"
+      }
+
+      label {
+        contents: "暮らし"
+      }
+    }
+
+    news = frame : side.plainRow {
+      count {
+        contents: "15"
+      }
+
+      label {
+        contents: "ニュース"
+      }
+    }
+
+    kyoto = frame : side.feedRow {}
+
+    zenn = frame : side.feedRow {
+      count {
+        contents: "6"
+      }
+
+      label {
+        contents: "Zenn トレンド"
+      }
+
+      feedIcon {
+        letter {
+          contents: "Z"
+        }
+      }
+    }
+
+    hatena = frame : side.feedRow {
+      count {
+        contents: "2"
+      }
+
+      label {
+        contents: "はてな開発者ブログ"
+      }
+
+      feedIcon {
+        letter {
+          contents: "は"
+        }
+      }
+    }
+
+    watch = frame : side.feedRow {
+      count {
+        contents: "4"
+      }
+
+      label {
+        contents: "PC Watch"
+      }
+
+      feedIcon {
+        letter {
+          contents: "P"
+        }
+      }
+    }
+
+    publickey = frame : side.feedRow {
+      label {
+        contents: "Publickey"
+      }
+
+      feedIcon {
+        letter {
+          contents: "P"
+        }
+      }
+    }
+
+    cinra = frame : side.feedRow {
+      count {
+        contents: "5"
+      }
+
+      label {
+        contents: "CINRA"
+      }
+
+      feedIcon {
+        letter {
+          contents: "C"
+        }
+      }
+    }
+
+    axis = frame : side.feedRow {
+      count {
+        contents: "4"
+      }
+
+      label {
+        contents: "AXIS Web"
+      }
+
+      feedIcon {
+        letter {
+          contents: "A"
+        }
+      }
+    }
+
+    brutus = frame : side.feedRow {
+      count {
+        contents: "2"
+      }
+
+      label {
+        contents: "BRUTUS.jp"
+      }
+
+      feedIcon {
+        letter {
+          contents: "B"
+        }
+      }
+    }
+
+    kurasu = frame : side.feedRow {
+      count {
+        contents: "4"
+      }
+
+      label {
+        contents: "北欧、暮らしの道具店"
+      }
+
+      feedIcon {
+        letter {
+          contents: "北"
+        }
+      }
+    }
+
+    kotori = frame : side.feedRow {
+      count {
+        contents: "4"
+      }
+
+      label {
+        contents: "ことりっぷ"
+      }
+
+      feedIcon {
+        letter {
+          contents: "こ"
+        }
+      }
+    }
+
+    nhk = frame : side.feedRow {
+      count {
+        contents: "9"
+      }
+
+      label {
+        contents: "NHK NEWS WEB"
+      }
+
+      feedIcon {
+        letter {
+          contents: "N"
+        }
+      }
+    }
+
+    nikkei = frame : side.feedRow {
+      count {
+        contents: "6"
+      }
+
+      label {
+        contents: "日本経済新聞"
+      }
+
+      feedIcon {
+        letter {
+          contents: "日"
+        }
+      }
+    }
+
+    developers = frame : side.feedRow {
+      label {
+        contents: "DevelopersIO"
+      }
+
+      feedIcon {
+        letter {
+          contents: "D"
+        }
+      }
+    }
+
+    room = frame : side.feedRow {
+      count {
+        contents: "2"
+      }
+
+      label {
+        contents: "ROOMIE"
+      }
+
+      feedIcon {
+        letter {
+          contents: "R"
+        }
+      }
+    }
+  }
+
+  main = frame {
+    width: 1060px,
+    height: 100%,
+    layout: {stack: {direction: .column}},
+    children: [titlebar, split],
+
+    titlebar = frame {
+      width: 100%,
+      height: s.space.titlebar,
+      layout: {stack: {align-items: .center}},
+      fill: c.ui.chrome,
+      border: {color: c.ui.divider, sides: .bottom},
+      padding: [0px, s.space.margin],
+      children: title,
+
+      title = text {
+        fill: c.ui.label,
+        contents: "Sansaku",
+        font-size: 15,
+        font-style: "Bold"
+      }
+    }
+
+    split = frame {
+      width: 100%,
+      height: 792px,
+      layout: {stack: {}},
+      children: [articles, detail],
+
+      articles = frame {
+        width: s.space.list,
+        height: 100%,
+        layout: {stack: {direction: .column}},
+        border: {color: c.ui.divider, sides: .right},
+        overflow: .clip,
+        padding: s.space.inset,
+        children: [
+          first,
+          second,
+          third,
+          fourth,
+          fifth,
+          sixth,
+          seventh,
+          eighth,
+          ninth,
+          tenth
+        ],
+
+        first = frame : row.selected {}
+
+        second = frame : row.articleRow {
+          title {
+            contents: "SwiftUI でつくる、キーボードだけで操作できる Mac アプリ"
+          }
+
+          feed {
+            contents: "Zenn トレンド"
+          }
+        }
+
+        third = frame : row.articleRow {
+          title {
+            contents: "日本の道具を見つめ直す、柳宗理の仕事"
+          }
+
+          feed {
+            contents: "AXIS Web"
+          }
+        }
+
+        fourth = frame : row.articleRow {
+          title {
+            contents: "年末年始の新幹線、きょう帰省のピーク"
+          }
+
+          feed {
+            contents: "NHK NEWS WEB"
+          }
+        }
+
+        fifth = frame : row.articleRow {
+          title {
+            contents: "小さなチームで続ける、はてなブログのパフォーマンス改善"
+          }
+
+          feed {
+            contents: "はてな開発者ブログ"
+          }
+
+          date {
+            contents: "2026年12月28日"
+          }
+        }
+
+        sixth = frame : row.articleRow {
+          title {
+            contents: "冬の朝、スープとパンのある食卓"
+          }
+
+          feed {
+            contents: "北欧、暮らしの道具店"
+          }
+
+          date {
+            contents: "2026年12月28日"
+          }
+        }
+
+        seventh = frame : row.articleRow {
+          title {
+            contents: "本好きが通う、東京の独立系書店を訪ねて"
+          }
+
+          feed {
+            contents: "BRUTUS.jp"
+          }
+
+          date {
+            contents: "2026年12月28日"
+          }
+        }
+
+        eighth = frame : row.articleRow {
+          title {
+            contents: "写真家たちが記録した東京の半世紀。東京都写真美術館で企画展が開幕"
+          }
+
+          feed {
+            contents: "CINRA"
+          }
+
+          date {
+            contents: "2026年12月27日"
+          }
+        }
+
+        ninth = frame : row.articleRow {
+          title {
+            contents: "金沢の茶屋街で見つけた冬の和菓子"
+          }
+
+          feed {
+            contents: "ことりっぷ"
+          }
+
+          date {
+            contents: "2026年12月27日"
+          }
+        }
+      }
+
+      detail = frame {
+        width: 740px,
+        height: 100%,
+        layout: {stack: {direction: .column}},
+        children: [tools, page],
+
+        tools = frame : browser.toolbar {}
+      }
+    }
+  }
+
+  page = frame {
+    width: 100%,
+    height: 754px,
+    layout: {stack: {direction: .column}},
+    overflow: .clip,
+    children: [masthead, story],
+
+    masthead = frame {
+      width: 100%,
+      height: 76px,
+      layout: {stack: {justify-content: .space-between, align-items: .center}},
+      border: {color: rgb(91.3726%, 90.1961%, 88.2353%), sides: .bottom},
+      padding: [0px, 48px],
+      children: [brand, nav],
+
+      brand = frame {
+        layout: {stack: {align-items: .center, item-gap: 6px}},
+        children: [flower, wordmark],
+
+        flower = asset {
+          width: 36px,
+          height: 36px,
+          contents: ume
+        }
+
+        wordmark = text {
+          fill: rgb(14.902%, 13.7255%, 12.549%),
+          contents: "京都日和",
+          font-size: 23,
+          font-family: "Hiragino Mincho ProN",
+          font-style: "W6",
+          letter-spacing: 12%
+        }
+      }
+
+      nav = text {
+        fill: rgb(26.6667%, 25.098%, 22.3529%),
+        contents: "街歩き　　 食べる　　 文化　　 京都日和について",
+        font-size: 12,
+        letter-spacing: 4%
+      }
+    }
+
+    story = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 22px}},
+      padding: [32px, 52px],
+      children: [header, photo, lead, body],
+
+      header = frame {
+        layout: {stack: {direction: .column, item-gap: 12px}},
+        children: [metaLine, title],
+
+        metaLine = frame {
+          layout: {stack: {align-items: .center, item-gap: 14px}},
+          children: [category, rule, date],
+
+          category = text {
+            fill: rgb(67.0588%, 22.3529%, 18.0392%),
+            contents: "街歩き",
+            font-size: 12,
+            font-style: "Bold",
+            letter-spacing: 8%
+          }
+
+          rule = frame {
+            width: 1px,
+            height: 12px,
+            fill: rgb(85.098%, 83.1373%, 81.1765%)
+          }
+
+          date = text {
+            fill: rgb(50.5882%, 49.4118%, 47.451%),
+            contents: "2026.12.29",
+            font-size: 12,
+            letter-spacing: 6%
+          }
+        }
+
+        title = text {
+          fill: rgb(14.902%, 13.7255%, 12.549%),
+          contents: "夕暮れの東山、八坂の塔を望む坂道を歩く",
+          font-size: 28,
+          font-family: "Hiragino Mincho ProN",
+          font-style: "W6",
+          letter-spacing: 4%
+        }
+      }
+
+      photo = frame {
+        width: 100%,
+        height: 350px,
+        fill: {image: {ref: kyotoPhoto}}
+      }
+
+      lead = text {
+        width: 100%,
+        fill: rgb(22.3529%, 21.1765%, 20%),
+        contents: "冬の京都は、日が暮れるのが早い。午後四時を少し回った頃、清水寺から産寧坂を下り、八坂の塔へ向かいました。石畳の坂道に沿って、軒先の明かりがひとつ、またひとつと灯りはじめます。",
+        font-size: 15,
+        line-height: 1.95,
+        letter-spacing: 3%
+      }
+
+      body = text {
+        width: 100%,
+        fill: rgb(22.3529%, 21.1765%, 20%),
+        contents: "坂の途中で足を止めると、西の空にはまだ茜色が残っていました。町家の屋根の向こうに立つ五重塔。その輪郭が、刻々と色を変える空にくっきりと浮かび上がります。",
+        font-size: 15,
+        line-height: 1.95,
+        letter-spacing: 3%
+      }
+    }
+  }
+
+  allArticles = frame : side.plainRow {
+    label {
+      contents: "すべての記事"
+    }
+  }
+
+  bookmarks = frame : side.plainRow {
+    label {
+      contents: "ブックマークした記事"
+    }
+  }
+
+  recommended = frame : side.plainRow {
+    label {
+      contents: "おすすめ"
+    }
+  }
+
+  techSection = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding-top: 16px,
+    children: [
+      sidebar.tech,
+      sidebar.zenn,
+      sidebar.hatena,
+      sidebar.watch,
+      sidebar.publickey,
+      sidebar.developers
+    ]
+  }
+
+  designSection = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding-top: 8px,
+    children: [sidebar.design, sidebar.cinra, sidebar.axis]
+  }
+
+  travelSection = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding-top: 8px,
+    children: [sidebar.travel, sidebar.kyoto, sidebar.kotori]
+  }
+
+  livingSection = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding-top: 8px,
+    children: [sidebar.living, sidebar.brutus, sidebar.kurasu]
+  }
+
+  newsSection = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding-top: 8px,
+    children: [sidebar.news, sidebar.nhk, sidebar.nikkei]
+  }
+
+  // konpeito と同じく、タグのないフィードは最後にまとめる。見出しは選べない。
+  uncategorizedSection = frame {
+    width: 100%,
+    layout: {stack: {direction: .column}},
+    padding-top: 8px,
+    children: [heading, sidebar.room],
+
+    heading = frame : side.plainRow {
+      label {
+        fill[0].color: c.ui.secondary,
+        contents: "未分類"
+      }
+    }
+  }
+
+  tenth = frame : row.articleRow {
+    title {
+      contents: "冬の台所しごと、柚子とりんごの保存食"
+    }
+
+    feed {
+      contents: "ROOMIE"
+    }
+
+    date {
+      contents: "2026年12月27日"
+    }
+  }
+}

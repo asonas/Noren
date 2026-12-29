@@ -1,0 +1,345 @@
+import "design/blocks/readerStates.elyx" as states
+import "design/tokens/colors.elyx" as c
+
+readerStates = frame {
+  left: 0px,
+  top: 0px,
+  width: 1104px,
+  layout: {stack: {direction: .column, item-gap: 20px}},
+  fill: rgb(95.2941%, 95.2941%, 96.0784%),
+  padding: [40px, 44px, 44px],
+  children: [header, columns, empty, opening, noURL, loading, error],
+
+  header = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 12px}},
+    children: [mark, title],
+
+    mark = frame : states.trail {
+      width: 44px,
+      height: 44px,
+
+      path {
+        fill[0].color: rgb(65.4902%, 62.3529%, 56.8627%)
+      }
+    }
+
+    title = text {
+      fill: c.ui.label,
+      contents: "Sansaku  /  リーダーの表示状態",
+      font-size: 23,
+      font-style: "Bold"
+    }
+  }
+
+  columns = frame {
+    layout: {stack: {item-gap: 20px}},
+    padding-left: 176px,
+    children: [a, b],
+
+    a = text {
+      width: 410px,
+      fill: c.ui.label,
+      contents: "A    ミニマル",
+      font-size: 16,
+      font-style: "Bold"
+    }
+
+    b = text {
+      width: 410px,
+      fill: c.ui.label,
+      contents: "B    飛び石",
+      font-size: 16,
+      font-style: "Bold"
+    }
+  }
+
+  empty = frame {
+    layout: {stack: {item-gap: 20px}},
+    children: [caption, minimal, illustrated],
+
+    caption = frame {
+      width: 156px,
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      padding-top: 12px,
+      children: [section, name],
+
+      section = text {
+        fill: c.ui.secondary,
+        contents: "01   詳細ペイン",
+        font-size: 12
+      }
+
+      name = text {
+        fill: c.ui.label,
+        contents: "記事未選択",
+        font-size: 16,
+        font-style: "Bold"
+      }
+    }
+
+    minimal = frame : states.detail {}
+
+    illustrated = frame : states.detail {
+      body {
+        art {
+          display: .visible
+        }
+      }
+    }
+  }
+
+  opening = frame {
+    layout: {stack: {item-gap: 20px}},
+    children: [caption, minimal, illustrated],
+
+    caption = frame {
+      width: 156px,
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      padding-top: 12px,
+      children: [section, name],
+
+      section = text {
+        fill: c.ui.secondary,
+        contents: "02   詳細ペイン",
+        font-size: 12
+      }
+
+      name = text {
+        fill: c.ui.label,
+        contents: "ページを開く前",
+        font-size: 16,
+        font-style: "Bold"
+      }
+    }
+
+    minimal = frame : states.detail {
+      body {
+        message {
+          key {
+            display: .none
+          }
+
+          label {
+            contents: "ページを開きます"
+          }
+
+          progress {
+            display: .visible
+          }
+        }
+      }
+    }
+
+    illustrated = frame : states.detail {
+      body {
+        art {
+          path {
+            fill[0].color: rgb(87.0588%, 85.098%, 81.1765%)
+          }
+
+          width: 60px,
+          height: 60px,
+          display: .visible
+        }
+
+        message {
+          key {
+            display: .none
+          }
+
+          label {
+            contents: "ページを開きます"
+          }
+
+          progress {
+            display: .visible
+          }
+        }
+      }
+    }
+  }
+
+  noURL = frame {
+    layout: {stack: {item-gap: 20px}},
+    children: [caption, minimal, illustrated],
+
+    caption = frame {
+      width: 156px,
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      padding-top: 12px,
+      children: [section, name],
+
+      section = text {
+        fill: c.ui.secondary,
+        contents: "03   詳細ペイン",
+        font-size: 12
+      }
+
+      name = text {
+        fill: c.ui.label,
+        contents: "元の URL なし",
+        font-size: 16,
+        font-style: "Bold"
+      }
+    }
+
+    minimal = frame : states.detail {
+      body {
+        message {
+          key {
+            display: .none
+          }
+
+          label {
+            contents: "この記事には元のページの URL がありません"
+          }
+        }
+
+        missing {
+          display: .visible
+        }
+      }
+    }
+
+    illustrated = frame : states.detail {
+      body {
+        art {
+          step {
+            fill[0].color: rgb(89.0196%, 87.8431%, 86.2745%)
+          }
+
+          path {
+            fill[0].color: rgb(74.1176%, 73.3333%, 71.3726%)
+          }
+
+          display: .visible
+        }
+
+        message {
+          key {
+            display: .none
+          }
+
+          label {
+            contents: "この記事には元のページの URL がありません"
+          }
+        }
+      }
+    }
+  }
+
+  loading = frame {
+    layout: {stack: {item-gap: 20px}},
+    border: {color: c.ui.divider, sides: .top},
+    padding-top: 24px,
+    children: [caption, minimal, illustrated],
+
+    caption = frame {
+      width: 156px,
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      padding-top: 12px,
+      children: [section, name],
+
+      section = text {
+        fill: c.ui.secondary,
+        contents: "04   記事一覧",
+        font-size: 12
+      }
+
+      name = text {
+        fill: c.ui.label,
+        contents: "読み込み中",
+        font-size: 16,
+        font-style: "Bold"
+      }
+    }
+
+    minimal = frame : states.articles {}
+
+    illustrated = frame : states.articles {
+      status {
+        spinner {
+          top: 12px,
+          right: 14px,
+          ignore-stack: .true
+        }
+
+        layout.stack.justify-content: .start,
+        padding-top: 0px,
+        padding-left: 6px,
+        padding-bottom: 0px,
+        padding-right: 12px,
+
+        art {
+          display: .visible
+        }
+      }
+    }
+  }
+
+  error = frame {
+    layout: {stack: {item-gap: 20px}},
+    children: [caption, minimal, illustrated],
+
+    caption = frame {
+      width: 156px,
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      padding-top: 12px,
+      children: [section, name],
+
+      section = text {
+        fill: c.ui.secondary,
+        contents: "05   記事一覧",
+        font-size: 12
+      }
+
+      name = text {
+        fill: c.ui.label,
+        contents: "接続エラー",
+        font-size: 16,
+        font-style: "Bold"
+      }
+    }
+
+    minimal = frame : states.articles {
+      status {
+        label {
+          fill[0].color: rgb(78.4314%, 20%, 18.0392%),
+          contents: "konpeito につながりません"
+        }
+
+        spinner {
+          display: .none
+        }
+      }
+    }
+
+    illustrated = frame : states.articles {
+      status {
+        label {
+          fill[0].color: rgb(78.4314%, 20%, 18.0392%),
+          contents: "konpeito につながりません"
+        }
+
+        art {
+          step {
+            fill[0].color: rgb(84.3137%, 25.4902%, 21.5686%)
+          }
+
+          display: .visible
+        }
+
+        spinner {
+          display: .none
+        }
+
+        layout.stack.justify-content: .start,
+        padding-top: 0px,
+        padding-left: 6px,
+        padding-bottom: 0px,
+        padding-right: 12px
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+export space = tokens {
+  tight: 4,
+  inset: 8,
+  gap: 10,
+  margin: 16,
+  sidebar: 220,
+  list: 320,
+  titlebar: 52
+}

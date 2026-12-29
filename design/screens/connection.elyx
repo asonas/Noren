@@ -1,0 +1,218 @@
+import "design/components/connectionControls.elyx" as ui
+import "design/tokens/colors.elyx" as c
+import "design/blocks/connectionWindow.elyx" as w
+import "apps/macos/Sansaku.icon/Assets/NextStone.svg" as nextStone
+import "apps/macos/Sansaku.icon/Assets/Stones.svg" as stones
+
+empty = frame : w.window {
+  left: 0px,
+  top: 0px,
+
+  body {
+    form {
+      actions {
+        @with-variant(ui.disabled)
+        forget {
+          left: .nil
+        }
+      }
+    }
+  }
+}
+
+tokenSaved = frame : w.restored {
+  left: 1080px,
+  top: 0px,
+
+  body {
+    form {
+      actions {
+        forget {
+          connections[0].target: confirmRemoval
+        }
+
+        start {
+          connect {
+            connections[0].target: connecting
+          }
+        }
+      }
+    }
+  }
+}
+
+connecting = frame : w.restored {
+  left: 2160px,
+  top: 0px,
+
+  body {
+    form {
+      actions {
+        @with-variant(ui.disabled)
+        forget {
+          left: .nil
+        }
+
+        start {
+          spinner {
+            connections[0].target: connectionError,
+            display: .visible
+          }
+
+          @with-variant(ui.disabled)
+          connect {
+            left: .nil
+          }
+        }
+      }
+    }
+  }
+}
+
+connectionError = frame : w.restored {
+  left: 3240px,
+  top: 0px,
+
+  body {
+    form {
+      actions {
+        start {
+          connect {
+            connections[0].target: connecting
+          }
+        }
+      }
+
+      message {
+        display: .visible
+      }
+    }
+  }
+}
+
+confirmRemoval = frame : w.restored {
+  left: 4320px,
+  top: 0px,
+  overrides: [insert(veil, after = w.window.body)],
+
+  veil = frame {
+    left: 0px,
+    top: 0px,
+    width: 900px,
+    height: 588px,
+    ignore-stack: .true,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: rgb(0%, 0%, 0%, 14.5098%),
+    children: alert,
+
+    alert = frame {
+      width: 280px,
+      layout: {
+        stack: {direction: .column, align-items: .center, item-gap: 16px}
+      },
+      fill: rgb(95.2941%, 95.2941%, 95.6863%),
+      border: [
+        rgb(100%, 100%, 100%, 67.8431%),
+        {color: rgb(0%, 0%, 0%, 16.0784%), position: .outside}
+      ],
+      shadow: {
+        drop-shadow: {
+          color: rgb(0%, 0%, 0%, 25.8824%),
+          offset: point(0px, 14px),
+          blur-radius: 35px
+        }
+      },
+      corner-radius: 18px,
+      padding: [22px, 16px, 16px],
+      children: [appIcon, copyBlock, choices],
+
+      appIcon = frame {
+        width: 58px,
+        height: 58px,
+        fill: {
+          linear-gradient: {
+            angle: 180deg,
+            stops: [
+              stop(0%, rgb(32.549%, 47.451%, 29.4118%)),
+              stop(100%, rgb(20.3922%, 31.7647%, 18.0392%))
+            ]
+          }
+        },
+        shadow: {
+          drop-shadow: {
+            color: rgb(0%, 0%, 0%, 14.902%),
+            offset: point(0px, 2px),
+            blur-radius: 3px
+          }
+        },
+        corner-radius: 14px,
+        children: [first, path],
+
+        first = asset {
+          width: 58px,
+          height: 58px,
+          contents: nextStone
+        }
+
+        path = asset {
+          width: 58px,
+          height: 58px,
+          contents: stones
+        }
+      }
+
+      copyBlock = frame {
+        width: 218px,
+        layout: {stack: {direction: .column, item-gap: 7px}},
+        children: [heading, explanation],
+
+        heading = text {
+          width: 100%,
+          fill: c.ui.label,
+          contents: "konpeito への接続を消しますか?",
+          font-size: 13,
+          font-style: "Bold",
+          align: .center
+        }
+
+        explanation = text {
+          width: 100%,
+          fill: c.ui.label,
+          contents: "保存したアクセストークンをこの Mac から消します。もう一度つなぐには、トークンの入力が要ります。",
+          font-size: 11,
+          line-height: 1.45,
+          align: .center
+        }
+      }
+
+      choices = frame {
+        width: 100%,
+        layout: {stack: {direction: .column, item-gap: 8px}},
+        children: [removeConnection, cancel],
+
+        removeConnection = frame : ui.button {
+          width: 100%,
+          height: 28px,
+          connections[0].target: empty,
+
+          label {
+            fill[0].color: rgb(90.9804%, 17.6471%, 14.1176%),
+            contents: "消す"
+          }
+        }
+
+        cancel = frame : ui.button {
+          width: 100%,
+          height: 28px,
+          connections[0].target: tokenSaved,
+          fill[0].color: c.ui.selected,
+
+          label {
+            fill[0].color: c.ui.paper,
+            contents: "キャンセル"
+          }
+        }
+      }
+    }
+  }
+}

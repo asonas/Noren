@@ -1,0 +1,54 @@
+import "design/tokens/colors.elyx" as c
+import "design/tokens/spacing.elyx" as s
+
+@variants(selected)
+export articleRow = frame {
+  meta: {code: "apps/macos/ReaderView.swift#ReaderView.body"},
+  left: 0px,
+  top: 0px,
+  width: 304px,
+  layout: {stack: {direction: .column, item-gap: s.space.tight}},
+  corner-radius: 6px,
+  padding: [s.space.inset, 12px],
+  children: [title, feed, date],
+
+  title = text {
+    width: 100%,
+    fill: c.ui.label,
+    contents: "夕暮れの東山、八坂の塔を望む坂道を歩く",
+    font-size: 13,
+    line-height: 1.38
+  }
+
+  feed = text {
+    fill: c.ui.secondary,
+    contents: "京都日和",
+    font-size: 11,
+    line-height: 1.27
+  }
+
+  date = text {
+    fill: c.ui.secondary,
+    contents: "2026年12月29日",
+    font-size: 11,
+    line-height: 1.27
+  }
+}
+
+export selected = frame : articleRow {
+  left: 404px,
+  top: 140px,
+  fill[0].color: c.ui.selected,
+
+  date {
+    fill[0].color: c.ui.caption
+  }
+
+  feed {
+    fill[0].color: c.ui.caption
+  }
+
+  title {
+    fill[0].color: c.ui.paper
+  }
+}

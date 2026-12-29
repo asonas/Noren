@@ -1,0 +1,39 @@
+import "apps/macos/Sansaku.icon/Assets/Sun.svg" as sunArt
+import "apps/macos/Sansaku.icon/Assets/Hills.svg" as hillArt
+import "apps/macos/Sansaku.icon/Assets/Trail.svg" as trailArt
+
+light = frame {
+  left: 0px,
+  top: 0px,
+  width: 512px,
+  height: 512px,
+  fill: rgb(100%, 92.1569%, 75.6863%),
+  corner-radius: 114px,
+  corner-smoothing: 0.72,
+  overflow: .clip,
+  children: [sun, hills, trail],
+
+  sun = asset {
+    width: 100%,
+    height: 100%,
+    contents: sunArt
+  }
+
+  hills = asset {
+    width: 100%,
+    height: 100%,
+    contents: hillArt
+  }
+
+  trail = asset {
+    width: 100%,
+    height: 100%,
+    contents: trailArt
+  }
+}
+
+dark = frame : light {
+  left: 624px,
+  top: 0px,
+  fill[0].color: rgb(10.1961%, 20.7843%, 24.3137%)
+}

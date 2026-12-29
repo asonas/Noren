@@ -1,0 +1,79 @@
+import "design/tokens/colors.elyx" as c
+import "design/tokens/spacing.elyx" as s
+
+@variants(current, feedRow, plainRow)
+export sidebarRow = frame {
+  meta: {code: "apps/macos/ReaderView.swift#ReaderView.countLabel"},
+  left: 0px,
+  top: 0px,
+  width: 204px,
+  height: 30px,
+  layout: {stack: {justify-content: .space-between, align-items: .center}},
+  corner-radius: 6px,
+  padding: [0px, s.space.gap],
+  children: [label, count],
+
+  label = text {
+    fill: c.ui.label,
+    contents: "テクノロジー",
+    font-size: 13
+  }
+
+  count = text {
+    fill: c.ui.secondary,
+    contents: "18",
+    font-size: 13
+  }
+}
+
+export current = frame : sidebarRow {
+  left: 304px,
+  top: 80px,
+  fill[0].color: c.ui.inactive
+}
+
+// konpeito の FeedIcon と同じく、フィードの行だけアイコンを付ける。アイコンがなければ頭文字を出す。
+export feedRow = frame : sidebarRow {
+  left: 0px,
+  top: 80px,
+  layout.stack.item-gap: 6px,
+  layout.stack.justify-content: .start,
+  overrides: [insert(feedIcon, after = .nil)],
+
+  count {
+    width: 24px,
+    contents: "3",
+    align: .right
+  }
+
+  label {
+    width: 132px,
+    contents: "京都日和"
+  }
+
+  feedIcon = frame {
+    width: 16px,
+    height: 16px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    fill: c.ui.inactive,
+    corner-radius: 3px,
+    children: letter,
+
+    letter = text {
+      fill: c.ui.secondary,
+      contents: "京",
+      font-size: 10,
+      font-style: "Bold"
+    }
+  }
+}
+
+// すべての記事やタグなど、件数を出さない行。
+export plainRow = frame : sidebarRow {
+  left: 0px,
+  top: 160px,
+
+  count {
+    display: .none
+  }
+}

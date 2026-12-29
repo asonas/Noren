@@ -1,0 +1,72 @@
+import "design/tokens/colors.elyx" as c
+
+export field = frame {
+  left: 0px,
+  top: 0px,
+  width: 428px,
+  layout: {stack: {align-items: .center, item-gap: 8px}},
+  children: [label, input],
+
+  label = text {
+    width: 108px,
+    fill: c.ui.label,
+    contents: "konpeito の URL",
+    font-size: 13,
+    align: .right
+  }
+
+  input = frame {
+    width: 312px,
+    height: 23px,
+    layout: {stack: {align-items: .center}},
+    fill: c.ui.paper,
+    border: rgb(0%, 0%, 0%, 16.0784%),
+    shadow: {
+      inner-shadow: {
+        color: rgb(0%, 0%, 0%, 4.7059%),
+        offset: point(0px, 1px),
+        blur-radius: 2px
+      }
+    },
+    corner-radius: 5px,
+    padding: [0px, 6px],
+    children: value,
+
+    value = text {
+      fill: c.ui.label,
+      contents: "",
+      font-size: 13
+    }
+  }
+}
+
+@variants(disabled)
+export button = frame {
+  top: 80px,
+  height: 22px,
+  layout: {stack: {justify-content: .center, align-items: .center}},
+  fill: c.ui.paper,
+  border: {color: rgb(0%, 0%, 0%, 9.4118%), position: .outside},
+  shadow: {
+    drop-shadow: {
+      color: rgb(0%, 0%, 0%, 12.549%),
+      offset: point(0px, 1px),
+      blur-radius: 2px
+    }
+  },
+  corner-radius: 6px,
+  padding: [0px, 12px],
+  children: label,
+
+  label = text {
+    fill: c.ui.label,
+    contents: "つなぐ",
+    font-size: 13
+  }
+}
+
+export disabled = frame : button {
+  left: 140px,
+  top: 80px,
+  opacity: 0.4
+}

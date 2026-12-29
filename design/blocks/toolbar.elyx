@@ -1,0 +1,44 @@
+import "design/tokens/colors.elyx" as c
+import "design/tokens/spacing.elyx" as s
+import "design/assets/chevron.left.png" as prev
+import "design/assets/chevron.right.png" as next
+import "design/assets/arrow.clockwise.png" as refresh
+
+export toolbar = frame {
+  meta: {code: "apps/macos/ReaderView.swift#ReaderView.body"},
+  left: 0px,
+  top: 0px,
+  width: 740px,
+  layout: {stack: {align-items: .center, item-gap: s.space.gap}},
+  fill: c.ui.chrome,
+  border: {color: c.ui.divider, sides: .bottom},
+  padding: s.space.inset,
+  children: [back, forward, reload, host],
+
+  back = asset {
+    width: 22px,
+    height: 22px,
+    opacity: 0.78,
+    contents: prev
+  }
+
+  forward = asset {
+    width: 22px,
+    height: 22px,
+    opacity: 0.23,
+    contents: next
+  }
+
+  reload = asset {
+    width: 22px,
+    height: 22px,
+    opacity: 0.78,
+    contents: refresh
+  }
+
+  host = text {
+    fill: c.ui.label,
+    contents: "kyotobiyori.jp",
+    font-size: 13
+  }
+}

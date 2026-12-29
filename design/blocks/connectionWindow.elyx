@@ -1,0 +1,172 @@
+import "design/components/connectionControls.elyx" as ui
+import "design/tokens/colors.elyx" as c
+import "design/tokens/spacing.elyx" as s
+import "design/assets/progress.svg" as progress
+
+@variants(restored)
+export window = frame {
+  left: 0px,
+  top: 0px,
+  width: 900px,
+  height: 588px,
+  layout: {stack: {direction: .column}},
+  fill: rgb(96.0784%, 96.0784%, 96.4706%),
+  border: rgb(0%, 0%, 0%, 14.902%),
+  shadow: {
+    drop-shadow: {
+      color: rgb(6.2745%, 8.2353%, 13.3333%, 14.902%),
+      offset: point(0px, 12px),
+      blur-radius: 36px
+    }
+  },
+  corner-radius: 12px,
+  overflow: .clip,
+  children: [bar, body],
+
+  bar = frame {
+    width: 100%,
+    height: 28px,
+    fill: {
+      linear-gradient: {
+        angle: 180deg,
+        stops: [
+          stop(0%, rgb(98.0392%, 98.0392%, 98.4314%)),
+          stop(100%, rgb(93.3333%, 93.3333%, 93.7255%))
+        ]
+      }
+    },
+    border: {color: c.ui.divider, sides: .bottom},
+    children: [lights, title],
+
+    lights = frame {
+      left: 14px,
+      top: 8px,
+      layout: {stack: {item-gap: s.space.inset}},
+      children: [close, minimize, zoom],
+
+      close = shape {
+        width: 12px,
+        height: 12px,
+        fill: rgb(100%, 37.2549%, 34.1176%),
+        border: rgb(0%, 0%, 0%, 7.8431%),
+        type: .ellipse
+      }
+
+      minimize = shape {
+        width: 12px,
+        height: 12px,
+        fill: rgb(99.6078%, 73.7255%, 18.0392%),
+        border: rgb(0%, 0%, 0%, 7.8431%),
+        type: .ellipse
+      }
+
+      zoom = shape {
+        width: 12px,
+        height: 12px,
+        fill: rgb(15.6863%, 78.4314%, 25.098%),
+        border: rgb(0%, 0%, 0%, 7.8431%),
+        type: .ellipse
+      }
+    }
+
+    title = text {
+      width: 100%,
+      height: 100%,
+      fill: rgb(27.8431%, 27.8431%, 28.6275%),
+      contents: "Sansaku",
+      font-size: 13,
+      font-style: "Bold",
+      align: .center,
+      vertical-align: .center
+    }
+  }
+
+  body = frame {
+    width: 100%,
+    height: 560px,
+    layout: {stack: {justify-content: .center, align-items: .center}},
+    children: form,
+
+    form = frame {
+      meta: {code: "apps/macos/SansakuApp.swift#ConnectionView"},
+      width: 460px,
+      layout: {
+        stack: {direction: .column, align-items: .end, item-gap: s.space.inset}
+      },
+      padding: s.space.margin,
+      children: [url, token, saved, message, actions],
+
+      url = frame : ui.field {}
+
+      token = frame : ui.field {
+        label {
+          contents: "アクセストークン"
+        }
+      }
+
+      saved = text {
+        width: 312px,
+        display: .none,
+        fill: c.ui.secondary,
+        contents: "保存済み",
+        font-size: 13
+      }
+
+      message = text {
+        meta: {code: "apps/macos/Connection.swift#connectionMessage"},
+        width: 312px,
+        display: .none,
+        fill: rgb(100%, 23.1373%, 18.8235%),
+        contents: "konpeito につながりません",
+        font-size: 13
+      }
+
+      actions = frame {
+        width: 312px,
+        layout: {stack: {justify-content: .space-between, align-items: .center}},
+        children: [start, forget],
+
+        start = frame {
+          layout: {stack: {align-items: .center, item-gap: s.space.inset}},
+          children: [connect, spinner],
+
+          connect = frame : ui.button {}
+
+          spinner = asset {
+            width: 16px,
+            height: 16px,
+            display: .none,
+            contents: progress
+          }
+        }
+
+        forget = frame : ui.button {
+          label {
+            contents: "接続を消す"
+          }
+        }
+      }
+    }
+  }
+}
+
+export restored = frame : window {
+  left: 1080px,
+  top: 0px,
+
+  body {
+    form {
+      url {
+        input {
+          value {
+            contents: "https://konpeito.example.com"
+          }
+        }
+      }
+
+      saved {
+        display: .visible
+      }
+    }
+  }
+}

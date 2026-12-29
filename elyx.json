@@ -1,0 +1,11 @@
+{
+  "assets": {
+    "include": [
+      "design/assets",
+      "apps/macos/Sansaku.icon/Assets"
+    ]
+  },
+  "git": {
+    "flow": "relaxed"
+  }
+}
