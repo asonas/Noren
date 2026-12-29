@@ -46,7 +46,8 @@ DMG の Finder での並べ替えには GUI のログインが必要で、初回
 
 ## 失敗したとき
 
-- 開こうとすると「検証できませんでした」と出て開けない場合は、ZIP に `._` で始まるファイルが入っていないかを見る。unzip などで展開するとアプリの中に残り、署名が合わなくなる。ZIP は `ditto` に `--norsrc --noextattr` を付けて作り、`scripts/check-release-zip.sh <ZIP>` で確かめる。0.2.0 と 0.3.0 の ZIP には入っている。`ditto -x -k <ZIP> <フォルダ>` で展開し直すと開ける。
+- 開こうとすると「壊れているため開けません」と出る場合は、ZIP に `._` で始まるファイルが入っていないかを見る。unzip などで展開するとアプリの中に残り、署名が合わなくなる。ZIP は `ditto` に `--norsrc --noextattr` を付けて作り、`scripts/check-release-zip.sh <ZIP>` で確かめる。0.2.0 と 0.3.0 の ZIP には入っている。
+- 開こうとすると「Appleは、…検証できませんでした」と出る場合は、`spctl -a -vv <Noren.app>` と `find <Noren.app> -type l` を見る。公開したアプリにはシンボリックリンクが 6 個ある。リンクを写さない方法で展開や固め直しをすると失われ、macOS 27.2.1 ではこの表示になる。公証していないビルドでも同じ表示になる。
 - 署名検証で止まる場合は Developer ID、team `QYP65434UW`、hardened runtime、Release の entitlements と Sparkle helper の署名を確認する。
 - 公開鍵が違う場合は、keychain の鍵が別の物になっている。控えを読み込み直す。鍵を失った時だけ、新しい鍵を作って `UPDATE_PUBLIC_KEY` を替える。Sparkle は Developer ID の署名が前の版と同じなら、鍵の交代を受け入れる。Developer ID と鍵を同じ版で替えると、更新できなくなる。
 - 公証で 403 と契約更新の案内が出る場合は Apple Developer の Account Holder が https://developer.apple.com/account で契約に同意する。
