@@ -18,20 +18,23 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var message: String?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     private let dataStore: WKWebsiteDataStore
+    private let extensions: (any PageExtensions)?
     private var isAhead = false
     private var needsReload = false
     @ObservationIgnored private var inputTrackers: [ObjectIdentifier: WebInputFocus] = [:]
     var isEditing: Bool { !isAhead && (pages.last.flatMap { inputTrackers[ObjectIdentifier($0)] }?.isEditing ?? false) }
 
-    init(dataStore: WKWebsiteDataStore, createsPage: Bool = true) {
+    init(dataStore: WKWebsiteDataStore, createsPage: Bool = true, extensions: (any PageExtensions)? = nil) {
         self.dataStore = dataStore
+        self.extensions = extensions
         super.init()
         if createsPage { makePage() }
     }
 
-    private func makePage(size: CGSize = .zero) {
+    private func makePage(size: CGSize = .zero, for url: URL = URL(string: "about:blank")!) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
+        extensions?.configure(configuration, for: url)
         let tracker = WebInputFocus()
         tracker.install(on: configuration.userContentController)
         let paint = FirstPaint()
@@ -49,7 +52,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func openArticle(_ url: URL) {
         discardPages()
-        makePage()
+        makePage(for: url)
         load(url)
         refresh()
     }
@@ -57,7 +60,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func openAhead(_ url: URL, size: CGSize) {
         discardPages()
         isAhead = true
-        makePage(size: size)
+        makePage(size: size, for: url)
         load(url)
     }
 
@@ -77,7 +80,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         needsReload = false
         isShowingArticle = false
         articleResponseIsReadable = true
-        for page in pages { page.stopLoading() }
+        for page in pages { page.stopLoading(); extensions?.didClose(page) }
         observations.removeAll()
         pages.removeAll()
         inputTrackers.removeAll()
@@ -93,6 +96,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         page.navigationDelegate = self
         page.uiDelegate = self
         pages.append(page)
+        extensions?.didOpen(page)
         observeTopPage()
     }
 
@@ -139,6 +143,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard !isAhead else { return nil }
+        guard navigationAction.request.url?.scheme?.lowercased() != "safari-web-extension" else {
+            message = "この URL は開けません"
+            return nil
+        }
         configuration.userContentController = WKUserContentController()
         let tracker = WebInputFocus()
         tracker.install(on: configuration.userContentController)
@@ -151,6 +159,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webViewDidClose(_ webView: WKWebView) {
         guard webView !== pages.first, let index = pages.firstIndex(of: webView) else { return }
         pages.remove(at: index)
+        extensions?.didClose(webView)
         inputTrackers.removeValue(forKey: ObjectIdentifier(webView))
         pages.last.flatMap { inputTrackers[ObjectIdentifier($0)] }?.reset()
         observeTopPage()
@@ -158,7 +167,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let scheme = navigationAction.request.url?.scheme?.lowercased(),
-              ["http", "https", "about", "blob", "data"].contains(scheme) else {
+              ["http", "https", "about", "blob", "data"].contains(scheme)
+                || (scheme == "safari-web-extension" && navigationAction.targetFrame?.isMainFrame == false) else {
             message = "この URL は開けません"
             return .cancel
         }

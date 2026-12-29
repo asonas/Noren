@@ -22,7 +22,9 @@ final class ArticlePages {
     @ObservationIgnored private(set) var ahead: [(target: Target, browser: Browser)] = []
     @ObservationIgnored private var memoryPressure: (any DispatchSourceMemoryPressure)?
     private(set) var aheadLimit = aheadCount
+    private(set) var aheadRevision = 0
     private let dataStore: WKWebsiteDataStore
+    private let extensions: (any PageExtensions)?
     private let openDelay: Duration
     private let previousDelay: Duration
     private let settleCheck: Duration
@@ -31,13 +33,15 @@ final class ArticlePages {
 
     init(dataStore: WKWebsiteDataStore, openDelay: Duration = .milliseconds(200),
          previousDelay: Duration = .milliseconds(300),
-         settleCheck: Duration = .milliseconds(500), settleLimit: Duration = .seconds(10)) {
+         settleCheck: Duration = .milliseconds(500), settleLimit: Duration = .seconds(10),
+         extensions: (any PageExtensions)? = nil) {
         self.dataStore = dataStore
+        self.extensions = extensions
         self.openDelay = openDelay
         self.previousDelay = previousDelay
         self.settleCheck = settleCheck
         self.settleLimit = settleLimit
-        browser = Browser(dataStore: dataStore, createsPage: false)
+        browser = Browser(dataStore: dataStore, createsPage: false, extensions: extensions)
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         source.setEventHandler { [weak self, weak source] in
             guard let event = source?.data else { return }
@@ -63,6 +67,7 @@ final class ArticlePages {
 
     func show(_ target: Target?, next: [Target]) async {
         guard !Task.isCancelled else { return }
+        let revision = aheadRevision
         let next = Array(next.filter { $0 != target }.prefix(aheadLimit))
         rememberSize()
         if target == nil { savedBackdrop = nil }
@@ -104,10 +109,10 @@ final class ArticlePages {
         for (index, target) in next.enumerated() {
             guard await settle(index: index, isLoading: {
                 (index == 0 && self.browser.isLoading) || self.ahead.contains { $0.browser.isLoading }
-            }) else { return }
+            }), revision == aheadRevision else { return }
             if ahead.contains(where: { $0.target == target }) { continue }
             rememberSize()
-            let page = Browser(dataStore: dataStore, createsPage: false)
+            let page = Browser(dataStore: dataStore, createsPage: false, extensions: extensions)
             page.openAhead(target.url, size: lastSize)
             ahead.append((target, page))
             ahead.sort { next.firstIndex(of: $0.target)! < next.firstIndex(of: $1.target)! }
@@ -126,6 +131,24 @@ final class ArticlePages {
 
     private func rememberSize() {
         if let size = browser.pages.last?.frame.size, size.width > 0, size.height > 0 { lastSize = size }
+    }
+
+    // Loads the page on screen again as a new page, so that it gets the current extensions.
+    func reopen() {
+        guard openedID != nil, let url = browser.url else { return }
+        if browser.isPainted { savedBackdrop = browser.pages.last?.underPageBackgroundColor }
+        previousWait?.cancel()
+        previous = nil
+        browser.openArticle(url)
+        reopenAhead()
+    }
+
+    // Lets go of every page at once, because a kept one would appear in the old state when selected.
+    // The caller runs show(_:next:) again on a new revision, which loads them one at a time within aheadLimit.
+    func reopenAhead() {
+        for page in ahead { page.browser.discardPages() }
+        ahead = []
+        aheadRevision += 1
     }
 
     func canShowAtOnce(_ id: Int) -> Bool {
