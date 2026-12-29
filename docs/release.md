@@ -1,8 +1,8 @@
 # Noren の版を公開する
 
 版と build 番号は `apps/macos/Version.xcconfig` だけで管理する。署名付き tag と、その commit から作った ZIP、appcast を同じ GitHub Release に置く。
-アプリは `https://github.com/asonas/Sansaku/releases/latest/download/appcast.xml` を読み、そこに書かれた ZIP で更新する。リポジトリは公開が必要。
-旧名の Sansaku から更新できるように、Bundle ID と Sparkle の署名鍵のアカウントは `as.ason.Sansaku`、配布元は `asonas/Sansaku` のまま使う。
+アプリは `https://github.com/asonas/Noren/releases/latest/download/appcast.xml` を読み、そこに書かれた ZIP で更新する。リポジトリは公開が必要。
+旧名の Sansaku から更新できるように、Bundle ID と Sparkle の署名鍵のアカウントは `as.ason.Sansaku` のまま使う。0.2.0 と 0.3.0 は、リポジトリの旧名 `asonas/Sansaku` の住所を読み、GitHub の転送で更新が届く。転送が切れるので、この名前のリポジトリを新しく作らない。
 
 ## 配布するファイル
 
