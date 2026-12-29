@@ -5,19 +5,23 @@ import ReaderCore
 
 struct ReaderView: View {
     let model: ReaderModel
-    // Changing this identifier discards the reader's saved site logins.
-    private static let dataStoreID = UUID(uuidString: "C9F37D04-8A61-49A0-B768-B40BE8AA197E")!
-    #if NOREN_LOCAL
-    @State private var pages = ArticlePages(dataStore: .nonPersistent())
-    #else
-    @State private var pages = ArticlePages(dataStore: .init(forIdentifier: dataStoreID))
-    #endif
+    let blocker: AdBlocker
+    @State private var pages: ArticlePages
+    init(model: ReaderModel, blocker: AdBlocker, dataStore: WKWebsiteDataStore) {
+        self.model = model
+        self.blocker = blocker
+        _pages = State(initialValue: ArticlePages(dataStore: dataStore, extensions: blocker))
+    }
     @AppStorage("loadsNextArticleAhead") private var loadsNextArticleAhead = true
     private var browser: Browser { pages.browser }
     private var openedID: Int? { pages.openedID }
     private struct Selection: Equatable {
         let current: ArticlePages.Target?
         let next: [ArticlePages.Target]
+    }
+    private struct Loading: Equatable {
+        let selection: Selection
+        let aheadRevision: Int
     }
     private var selection: Selection {
         Selection(current: model.selectedArticle.flatMap { article in
@@ -137,6 +141,16 @@ struct ReaderView: View {
                         .help("進む").disabled(!browser.canGoForward || openedID != model.selectedID)
                     Button { browser.reload() } label: { Image(systemName: "arrow.clockwise").frame(width: 22, height: 22) }
                         .help("再読み込み").disabled(openedID == nil || openedID != model.selectedID)
+                    if blocker.isReady, let host = browser.url?.host {
+                        Button {
+                            blocker.toggleException(host)
+                            pages.reopen()
+                        } label: {
+                            Image(systemName: blocker.isException(host) ? "shield.slash" : "shield").frame(width: 22, height: 22)
+                        }
+                        .help(blocker.isException(host) ? "このサイトでも広告をブロックする" : "このサイトでは広告をブロックしない")
+                        .disabled(openedID == nil || openedID != model.selectedID)
+                    }
                     Text(openedID == model.selectedID ? (browser.url?.host ?? "") : "")
                         .lineLimit(1).truncationMode(.middle)
                     if browser.isLoading && openedID == model.selectedID { ProgressView().controlSize(.small) }
@@ -187,9 +201,10 @@ struct ReaderView: View {
             guard !Task.isCancelled else { return }
             model.markDisplayed(id)
         }
-        .task(id: selection) {
+        .task(id: Loading(selection: selection, aheadRevision: pages.aheadRevision)) {
             await pages.show(selection.current, next: selection.next)
         }
+        .onChange(of: blocker.rulesRevision) { pages.reopenAhead() }
     }
 
     private func countLabel(_ title: String, _ count: Int = 0) -> some View {

@@ -5,12 +5,21 @@ import WebKit
     @State private var updater = AppUpdater()
     @State private var connection = Connection()
     @State private var didRestore = false
+    // Changing this identifier discards the reader's saved site logins.
+    private static let articleDataStore: WKWebsiteDataStore = {
+        #if NOREN_LOCAL
+        .nonPersistent()
+        #else
+        .init(forIdentifier: UUID(uuidString: "C9F37D04-8A61-49A0-B768-B40BE8AA197E")!)
+        #endif
+    }()
+    @State private var blocker = AdBlocker(dataStore: articleDataStore)
     @AppStorage("loadsNextArticleAhead") private var loadsNextArticleAhead = true
 
     var body: some Scene {
         Window("Noren", id: "reader") {
             Group {
-                if let model = connection.model { ReaderView(model: model).id(ObjectIdentifier(model)) }
+                if let model = connection.model { ReaderView(model: model, blocker: blocker, dataStore: Self.articleDataStore).id(ObjectIdentifier(model)) }
                 else { ConnectionView(connection: connection) }
             }
             .frame(minWidth: 900, minHeight: 560)
@@ -41,6 +50,7 @@ import WebKit
                         Text("読める本数に限りがあるサイトでは、開く前でも読んだ本数に数えられる事があります。")
                             .font(.caption).foregroundStyle(.secondary).padding(.leading, 20)
                     }
+                    if AdBlocker.isAvailable { AdBlockerSettings(blocker: blocker) }
                 }
                 .padding([.horizontal, .bottom])
             }

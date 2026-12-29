@@ -134,3 +134,14 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
 STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
 IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+=================
+NOT INCLUDED
+=================
+
+Noren does not include uBlock Origin Lite. When ad blocking is turned on in
+Settings, Noren downloads the unmodified official release from
+https://github.com/uBlockOrigin/uBOL-home and runs it as a separate web extension.
+uBlock Origin Lite is Copyright (c) Raymond Hill and contributors, and is licensed
+under the GNU General Public License v3.0. The license text (LICENSE.txt) is in
+the downloaded package, and the source code is at https://github.com/gorhill/uBlock.

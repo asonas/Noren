@@ -18,6 +18,7 @@ macOS 15 以降の Apple シリコンの Mac と、自分の konpeito が必要�
 - User-Agent を偽らない。
 - 表示するのは人が開いたページだけ。先に読み込むのは一覧の次の 2 件までで、設定で切れる。有料記事の保存、まとめての取得、AI への送信はしない。
 - konpeito のトークンは Keychain に置き、konpeito のホストにだけ送る。
+- 広告と追跡のブロックは、設定でオンにした時だけ動く。使う [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) は Noren に同梱せず、公式の GitHub Releases から HTTPS で取り、そこに示された SHA-256 と一致した物だけを動かす。
 
 ## 作り方
 
@@ -42,10 +43,17 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 
 `build/derived.noindex/Build/Products/Release/NorenLoginCheck.app` を開き、自分で note.com にログインして、通常終了、強制終了、Mac の再起動の後にログインが残るかを確認する。自動確認は Mac の再起動や note.com のログインそのものを検証しない。開始 URL は実行ファイルへの `-startURL <url>` でも指定できる。
 
-`apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Noren.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
+`apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/adblock` は広告ブロックの拡張の取得と実行、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Noren.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
 
 Noren は最初に接続先とアクセストークンを設定する。あとから Command+, で変更できる。`j` と `k` で記事を選び、`r` または Command+R で一覧を読み直す。両アプリのサイトログインの保存先は別々。
 
 設定 (Command+,) の「次の 2 件を先に読み込む」で、一覧の次の 2 件までを近い順に 1 件ずつ先に読み込む機能を切り替えられる。読める本数に限りがあるサイトでは、先に読んだ分も読んだ本数に数えられる事がある。
+
+設定の「広告と追跡をブロックする」をオンにすると、uBlock Origin Lite を取って準備し、元のページの広告と追跡を止める。macOS 15.6 以降で使え、それより前では設定に出ない。
+
+- 準備が終わるまで記事は待たせず、ブロックなしで表示する。準備が終わると、先に読み込んだページは開き直す。表示中のページは勝手に読み直さず、再読み込みした時から変わる。
+- 上の盾のボタンで、表示中のサイトだけブロックを外せる。
+- 新しい版は 7 日ごとに調べ、次に起動した時から使う。取れない時や動かない時は、前の版を使い続ける。
+- オフにすると止まり、「取った物を消す」で取ったファイルと変換した規則を消せる。
 
 `m` で既読と未読を切り替える。konpeito の設定「記事を開いたら既読にする」が入っていれば、元のページが表示されて 1 秒たった記事を既読にする。サーバーの一時的な失敗 (500 番台) のページと、何も表示できなかった記事は未読のまま残る。書けなかった既読は、次に書けた時か一覧を読み直した時に送り直す。
