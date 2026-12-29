@@ -17,14 +17,14 @@ struct ReaderView: View {
     private var openedID: Int? { pages.openedID }
     private struct Selection: Equatable {
         let current: ArticlePages.Target?
-        let next: ArticlePages.Target?
+        let next: [ArticlePages.Target]
     }
     private var selection: Selection {
         Selection(current: model.selectedArticle.flatMap { article in
             article.url.map { ArticlePages.Target(id: article.id, url: $0) }
-        }, next: loadsNextArticleAhead ? model.nextArticle.flatMap { article in
+        }, next: (loadsNextArticleAhead ? model.nextArticles(ArticlePages.aheadCount) : []).compactMap { article in
             article.url.map { ArticlePages.Target(id: article.id, url: $0) }
-        } : nil)
+        })
     }
     @State private var sidebarSelection: SidebarRow? = .init(scope: .unread)
     @FocusState private var articlesFocused: Bool

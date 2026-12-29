@@ -2,8 +2,10 @@ import XCTest
 import KonpeitoAPI
 import ReaderCore
 
-private func page(_ ids: [Int], cursor: String? = nil) throws -> ItemPage {
-    let items = ids.map { "{\"id\":\($0),\"feed_id\":1,\"title\":\"article\",\"url\":null,\"published_at\":1}" }.joined(separator: ",")
+private func page(_ ids: [Int], cursor: String? = nil, urls: [Int] = []) throws -> ItemPage {
+    let items = ids.map { id in
+        let url = urls.contains(id) ? "\"https://example.com/\(id)\"" : "null"
+        return "{\"id\":\(id),\"feed_id\":1,\"title\":\"article\",\"url\":\(url),\"published_at\":1}" }.joined(separator: ",")
     let next = cursor.map { ",\"next_cursor\":\"\($0)\"" } ?? ""
     return try snakeDecoder().decode(ItemPage.self, from: Data("{\"items\":[\(items)]\(next)}".utf8))
 }
@@ -45,20 +47,33 @@ private actor Stub: KonpeitoReading {
 }
 
 @MainActor final class ReaderModelTests: XCTestCase {
-    func testNextArticleFollowsListSelection() async throws {
+    func testNextArticlesSkipMissingURLs() async throws {
         let stub = Stub()
         let model = ReaderModel(client: stub)
         let load = Task { await model.select(.all) }
         await stub.waitForCalls(1)
-        await stub.finish(0, .success(try page([3, 1, 2])))
+        await stub.finish(0, .success(try page([1, 2, 3, 4, 5, 6], urls: [3, 5, 6])))
         await load.value
-        XCTAssertNil(model.nextArticle)
-        await model.selectArticle(3)
-        XCTAssertEqual(model.nextArticle?.id, 1)
         await model.selectArticle(1)
-        XCTAssertEqual(model.nextArticle?.id, 2)
+        XCTAssertEqual(model.nextArticles(3).map(\.id), [3, 5, 6])
+        XCTAssertEqual(model.nextArticles(2).map(\.id), [3, 5])
+    }
+    func testNextArticlesFollowListSelection() async throws {
+        let stub = Stub()
+        let model = ReaderModel(client: stub)
+        let load = Task { await model.select(.all) }
+        await stub.waitForCalls(1)
+        await stub.finish(0, .success(try page([3, 1, 2], urls: [3, 1, 2])))
+        await load.value
+        XCTAssertTrue(model.nextArticles(3).isEmpty)
+        await model.selectArticle(3)
+        XCTAssertEqual(model.nextArticles(3).map(\.id), [1, 2])
+        XCTAssertEqual(model.nextArticles(1).map(\.id), [1])
+        XCTAssertTrue(model.nextArticles(0).isEmpty)
+        await model.selectArticle(1)
+        XCTAssertEqual(model.nextArticles(3).map(\.id), [2])
         await model.selectArticle(2)
-        XCTAssertNil(model.nextArticle)
+        XCTAssertTrue(model.nextArticles(3).isEmpty)
     }
     private func readingModel(_ stub: Stub, auto: Bool? = true) async throws -> ReaderModel {
         let field = auto.map { ",\"auto_mark_read\":\($0)" } ?? ""

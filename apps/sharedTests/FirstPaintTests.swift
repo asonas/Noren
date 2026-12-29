@@ -15,7 +15,7 @@ import XCTest
         let pages = ArticlePages(dataStore: .nonPersistent(), openDelay: .zero)
         let window = window()
         defer { window.close() }
-        await pages.show(.init(id: 1, url: server.url("/dark")), next: nil)
+        await pages.show(.init(id: 1, url: server.url("/dark")), next: [])
         window.contentView = pages.browser.pages.first
         try await wait { pages.browser.isPainted }
         func assertDark() throws {
@@ -25,10 +25,10 @@ import XCTest
             XCTAssertEqual(color.blueComponent, 32.0 / 255, accuracy: 0.005)
         }
         try assertDark()
-        await pages.show(.init(id: 2, url: server.url("/slow")), next: nil)
+        await pages.show(.init(id: 2, url: server.url("/slow")), next: [])
         XCTAssertFalse(pages.browser.isPainted)
         try assertDark()
-        await pages.show(nil, next: nil)
+        await pages.show(nil, next: [])
         XCTAssertNil(pages.backdrop)
     }
 
@@ -84,14 +84,14 @@ import XCTest
         let targets = (1...3).map { ArticlePages.Target(id: $0, url: server.url("/\($0)")) }
         let window = window()
         defer { window.close() }
-        await pages.show(targets[0], next: targets[1])
+        await pages.show(targets[0], next: [targets[1]])
         window.contentView = pages.browser.pages.first
         try await wait { pages.browser.isPainted && pages.canShowAtOnce(2) }
         let old = pages.browser.pages.last
-        let ahead = try XCTUnwrap(pages.ahead?.browser.pages.first)
+        let ahead = try XCTUnwrap(pages.ahead.first?.browser.pages.first)
         let hidden = try await ahead.evaluateJavaScript("document.visibilityState") as? String
         XCTAssertEqual(hidden, "hidden")
-        await pages.show(targets[1], next: nil)
+        await pages.show(targets[1], next: [])
         XCTAssertTrue(pages.previous === old)
         XCTAssertFalse(pages.browser.isPainted)
         let stillHidden = try await ahead.evaluateJavaScript("document.visibilityState") as? String
@@ -100,9 +100,9 @@ import XCTest
         try await wait { pages.browser.isPainted }
         let visible = try await ahead.evaluateJavaScript("document.visibilityState") as? String
         XCTAssertEqual(visible, "visible")
-        await pages.show(targets[1], next: targets[2])
+        await pages.show(targets[1], next: [targets[2]])
         try await wait { pages.canShowAtOnce(3) }
-        let promotion = Task { await pages.show(targets[2], next: nil) }
+        let promotion = Task { await pages.show(targets[2], next: []) }
         await promotion.value
         promotion.cancel()
         XCTAssertNotNil(pages.previous)
@@ -117,12 +117,12 @@ import XCTest
         let pages = ArticlePages(dataStore: .nonPersistent(), openDelay: .zero, settleCheck: .milliseconds(10))
         let first = ArticlePages.Target(id: 1, url: server.url("/1"))
         let next = ArticlePages.Target(id: 2, url: server.url("/2"))
-        await pages.show(first, next: next)
+        await pages.show(first, next: [next])
         XCTAssertFalse(pages.canShowAtOnce(2))
-        await pages.show(next, next: nil)
+        await pages.show(next, next: [])
         XCTAssertNil(pages.previous)
         XCTAssertFalse(pages.browser.hasCommitted)
-        await pages.show(nil, next: nil)
+        await pages.show(nil, next: [])
         XCTAssertNil(pages.previous)
     }
 }

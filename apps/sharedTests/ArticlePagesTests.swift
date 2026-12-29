@@ -16,32 +16,155 @@ final class ArticlePagesTests: XCTestCase {
         XCTAssertTrue(condition())
     }
 
+    func testWarningReleasesFarthestAndNormalRestoresLimit() async throws {
+        let server = try await LocalPages.start(["/1": .init(), "/2": .init(), "/3": .init(), "/4": .init()])
+        defer { server.stop() }
+        let pages = pages()
+        let next = (2...ArticlePages.aheadCount + 1).map { target($0, server) }
+        await pages.show(target(1, server), next: next)
+        let nearest = pages.ahead[0].browser.pages.first
+        weak var farthest = pages.ahead.last?.browser
+        pages.memoryPressureChanged(.warning)
+        XCTAssertEqual(pages.aheadLimit, ArticlePages.aheadCount - 1)
+        XCTAssertTrue(pages.ahead[0].browser.pages.first === nearest)
+        try await wait { farthest == nil }
+        pages.memoryPressureChanged(.warning)
+        XCTAssertEqual(pages.aheadLimit, ArticlePages.aheadCount - 2)
+        pages.memoryPressureChanged(.critical)
+        XCTAssertTrue(pages.ahead.isEmpty)
+        XCTAssertEqual(pages.openedID, 1)
+        pages.memoryPressureChanged(.normal)
+        XCTAssertEqual(pages.aheadLimit, ArticlePages.aheadCount)
+        XCTAssertTrue(pages.ahead.isEmpty)
+        await pages.show(target(1, server), next: next)
+        XCTAssertEqual(pages.ahead.count, ArticlePages.aheadCount)
+    }
+
+    func testAheadLoadsSeriallyAndStopsAtLimit() async throws {
+        let server = try await LocalPages.start(["/1": .init(), "/2": .init(delay: 0.5),
+                                                 "/3": .init(), "/4": .init(), "/5": .init()])
+        defer { server.stop() }
+        let pages = pages()
+        let show = Task { await pages.show(target(1, server), next: (2...5).map { target($0, server) }) }
+        try await wait { server.paths.contains("/2") }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(server.paths.contains("/3"))
+        await show.value
+        try await wait { pages.ahead.count == ArticlePages.aheadCount && pages.ahead.allSatisfy { $0.browser.isShowingArticle } }
+        XCTAssertEqual(server.paths.filter { (1...ArticlePages.aheadCount + 1).map { "/\($0)" }.contains($0) }, (1...ArticlePages.aheadCount + 1).map { "/\($0)" })
+        XCTAssertFalse(server.paths.contains("/5"))
+        XCTAssertTrue(pages.ahead.allSatisfy { !$0.browser.isPainted && $0.target.id != pages.openedID })
+        await pages.show(target(1, server), next: [])
+        XCTAssertTrue(pages.ahead.isEmpty)
+    }
+
+    func testSkippedArticlesPromoteWithoutReloading() async throws {
+        for destination in 3...ArticlePages.aheadCount + 1 {
+            let server = try await LocalPages.start(["/1": .init(), "/2": .init(), "/3": .init(), "/4": .init()])
+            defer { server.stop() }
+            let pages = pages()
+            await pages.show(target(1, server), next: (2...ArticlePages.aheadCount + 1).map { target($0, server) })
+            try await wait { pages.ahead.allSatisfy { $0.browser.isShowingArticle } }
+            let ahead = try XCTUnwrap(pages.ahead.first { $0.target.id == destination }?.browser)
+            let webView = ahead.pages.first
+            XCTAssertTrue(pages.canShowAtOnce(destination))
+            await pages.show(target(destination, server), next: [])
+            XCTAssertTrue(pages.browser === ahead)
+            XCTAssertTrue(pages.browser.pages.first === webView)
+            XCTAssertEqual(server.paths.filter { $0 == "/\(destination)" }.count, 1)
+        }
+    }
+
+    func testRetainsOnlyAheadInNewRange() async throws {
+        let server = try await LocalPages.start(["/1": .init(), "/2": .init(), "/3": .init(), "/4": .init(), "/5": .init()])
+        defer { server.stop() }
+        let pages = pages()
+        await pages.show(target(1, server), next: (2...ArticlePages.aheadCount + 1).map { target($0, server) })
+        try await wait { pages.ahead.allSatisfy { $0.browser.isShowingArticle } }
+        weak var discarded = pages.ahead.first?.browser
+        weak var discardedView = discarded?.pages.first
+        let retained = pages.ahead[1].browser
+        let retainedView = retained.pages.first
+        await pages.show(target(4, server), next: [target(3, server), target(5, server)])
+        try await wait { discarded == nil && discardedView == nil && server.paths.contains("/5") }
+        XCTAssertEqual(pages.ahead.map { $0.target.id }, [3, 5])
+        XCTAssertTrue(pages.ahead[0].browser === retained)
+        XCTAssertTrue(pages.ahead[0].browser.pages.first === retainedView)
+        XCTAssertEqual(server.paths.filter { $0 == "/3" }.count, 1)
+        XCTAssertEqual(server.paths.filter { $0 == "/5" }.count, 1)
+    }
+
+    func testReleaseAheadStopsPendingLoadsUntilNextShow() async throws {
+        let server = try await LocalPages.start(["/1": .init(), "/2": .init(delay: 0.5), "/3": .init()])
+        defer { server.stop() }
+        let pages = pages()
+        let next = [target(2, server), target(3, server)]
+        let show = Task { await pages.show(target(1, server), next: next) }
+        try await wait { server.paths.contains("/2") }
+        weak var ahead = pages.ahead.first?.browser
+        weak var webView = ahead?.pages.first
+        let current = pages.browser.pages.first
+        pages.memoryPressureChanged(.critical)
+        await show.value
+        try await wait { ahead == nil && webView == nil }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertTrue(pages.ahead.isEmpty)
+        XCTAssertFalse(server.paths.contains("/3"))
+        XCTAssertTrue(pages.browser.pages.first === current)
+        XCTAssertEqual(pages.openedID, 1)
+        pages.memoryPressureChanged(.normal)
+        await pages.show(target(1, server), next: next)
+        try await wait { server.paths.contains("/3") }
+    }
+
+    func testCancelledShowRetainsLoadingAheadAndWaitsBeforeContinuing() async throws {
+        let server = try await LocalPages.start(["/1": .init(), "/2": .init(delay: 0.6), "/3": .init()])
+        defer { server.stop() }
+        let pages = pages()
+        let next = [target(2, server), target(3, server)]
+        let first = Task { await pages.show(target(1, server), next: next) }
+        try await wait { server.paths.contains("/2") }
+        let retained = try XCTUnwrap(pages.ahead.first?.browser)
+        let webView = retained.pages.first
+        first.cancel()
+        await first.value
+        XCTAssertTrue(pages.ahead.first?.browser === retained)
+        XCTAssertFalse(server.paths.contains("/3"))
+        let second = Task { await pages.show(target(1, server), next: next) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(server.paths.contains("/3"))
+        await second.value
+        try await wait { server.paths.contains("/3") }
+        XCTAssertTrue(pages.ahead.first?.browser.pages.first === webView)
+        XCTAssertEqual(server.paths.filter { $0 == "/2" }.count, 1)
+    }
+
     func testCancellationWhileSettlingNeverLoadsNext() async throws {
         let server = try await LocalPages.start(["/1": .init(), "/2": .init(), "/3": .init()])
         defer { server.stop() }
         let pages = pages(settleCheck: .seconds(1))
-        let first = Task { await pages.show(target(1, server), next: target(2, server)) }
+        let first = Task { await pages.show(target(1, server), next: [target(2, server)]) }
         try await wait { pages.openedID == 1 && pages.browser.isShowingArticle }
         first.cancel()
-        await pages.show(target(3, server), next: nil)
+        await pages.show(target(3, server), next: [])
         await first.value
         try await wait { pages.browser.isShowingArticle && pages.openedID == 3 }
         XCTAssertFalse(server.paths.contains("/2"))
-        XCTAssertNil(pages.ahead)
+        XCTAssertTrue(pages.ahead.isEmpty)
     }
 
     func testOnlyNextLoadsAndPromotionReusesPage() async throws {
         let server = try await LocalPages.start(["/1": .init(), "/2": .init(), "/3": .init()])
         defer { server.stop() }
         let pages = pages()
-        await pages.show(target(1, server), next: target(2, server))
-        try await wait { pages.ahead?.browser.isShowingArticle == true }
+        await pages.show(target(1, server), next: [target(2, server)])
+        try await wait { pages.ahead.first?.browser.isShowingArticle == true }
         XCTAssertEqual(pages.openedID, 1)
         XCTAssertEqual(pages.browser.url, server.url("/1"))
         XCTAssertFalse(server.paths.contains("/3"))
-        let ahead = try XCTUnwrap(pages.ahead?.browser)
+        let ahead = try XCTUnwrap(pages.ahead.first?.browser)
         let webView = ahead.pages.first
-        await pages.show(target(2, server), next: nil)
+        await pages.show(target(2, server), next: [])
         XCTAssertTrue(pages.browser === ahead)
         XCTAssertTrue(pages.browser.pages.first === webView)
         XCTAssertEqual(pages.openedID, 2)
@@ -52,7 +175,7 @@ final class ArticlePagesTests: XCTestCase {
         let server = try await LocalPages.start(["/1": .init(delay: 0.4), "/2": .init()])
         defer { server.stop() }
         let pages = pages()
-        let show = Task { await pages.show(target(1, server), next: target(2, server)) }
+        let show = Task { await pages.show(target(1, server), next: [target(2, server)]) }
         try await wait { server.paths.contains("/1") }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertFalse(server.paths.contains("/2"))
@@ -64,13 +187,13 @@ final class ArticlePagesTests: XCTestCase {
         let server = try await LocalPages.start(["/1": .init(), "/2": .init(), "/3": .init()])
         defer { server.stop() }
         let pages = pages(delay: .milliseconds(100))
-        let first = Task { await pages.show(target(1, server), next: target(2, server)) }
+        let first = Task { await pages.show(target(1, server), next: [target(2, server)]) }
         try await Task.sleep(for: .milliseconds(20))
         first.cancel()
-        let second = Task { await pages.show(target(2, server), next: target(3, server)) }
+        let second = Task { await pages.show(target(2, server), next: [target(3, server)]) }
         try await Task.sleep(for: .milliseconds(20))
         second.cancel()
-        await pages.show(target(3, server), next: nil)
+        await pages.show(target(3, server), next: [])
         await first.value
         await second.value
         try await wait { server.paths.contains("/3") }
@@ -83,13 +206,13 @@ final class ArticlePagesTests: XCTestCase {
         defer { server.stop() }
         let pages = pages()
         for switchesArticle in [false, true] {
-            await pages.show(target(1, server), next: target(2, server))
-            try await wait { pages.ahead?.browser.isShowingArticle == true }
-            weak var browser = pages.ahead?.browser
+            await pages.show(target(1, server), next: [target(2, server)])
+            try await wait { pages.ahead.first?.browser.isShowingArticle == true }
+            weak var browser = pages.ahead.first?.browser
             weak var webView = browser?.pages.first
             let current = pages.browser.pages.first
             let count = server.paths.filter { $0 == "/1" }.count
-            await pages.show(target(switchesArticle ? 3 : 1, server), next: nil)
+            await pages.show(target(switchesArticle ? 3 : 1, server), next: [])
             try await wait { browser == nil && webView == nil }
             if !switchesArticle {
                 XCTAssertTrue(pages.browser.pages.first === current)
@@ -102,18 +225,18 @@ final class ArticlePagesTests: XCTestCase {
         let server = try await LocalPages.start(["/1": .init(), "/2": .init(status: 500)])
         defer { server.stop() }
         let pages = pages()
-        await pages.show(target(1, server), next: target(2, server))
-        try await wait { pages.ahead?.browser.pages.first?.isLoading == false }
+        await pages.show(target(1, server), next: [target(2, server)])
+        try await wait { pages.ahead.first?.browser.pages.first?.isLoading == false }
         XCTAssertNil(pages.browser.message)
-        await pages.show(target(2, server), next: nil)
+        await pages.show(target(2, server), next: [])
         XCTAssertFalse(pages.browser.isShowingArticle)
         let closed = try await LocalPages.start([:])
         let unreachable = ArticlePages.Target(id: 3, url: closed.url("/3"))
         closed.stop()
-        await pages.show(target(1, server), next: unreachable)
-        try await wait { pages.ahead?.browser.message != nil }
+        await pages.show(target(1, server), next: [unreachable])
+        try await wait { pages.ahead.first?.browser.message != nil }
         XCTAssertNil(pages.browser.message)
-        await pages.show(unreachable, next: nil)
+        await pages.show(unreachable, next: [])
         XCTAssertNotNil(pages.browser.message)
         XCTAssertFalse(pages.browser.isShowingArticle)
     }
@@ -142,8 +265,8 @@ final class ArticlePagesTests: XCTestCase {
         let server = try await LocalPages.start(["/1": .init(), "/2": .init(body: html), "/popup": .init()])
         defer { server.stop() }
         let pages = pages()
-        await pages.show(target(1, server), next: target(2, server))
-        let ahead = try XCTUnwrap(pages.ahead?.browser)
+        await pages.show(target(1, server), next: [target(2, server)])
+        let ahead = try XCTUnwrap(pages.ahead.first?.browser)
         try await wait { server.paths.contains { $0.hasPrefix("/state?") } }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertFalse(ahead.isEditing)
@@ -151,7 +274,7 @@ final class ArticlePagesTests: XCTestCase {
         XCTAssertFalse(server.paths.contains("/popup"))
         let reports = server.paths.filter { $0.hasPrefix("/state?") }
         XCTAssertTrue(reports.allSatisfy { $0.contains("audio=false&web=false") })
-        await pages.show(target(2, server), next: nil)
+        await pages.show(target(2, server), next: [])
         let window = VisibleWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 160),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

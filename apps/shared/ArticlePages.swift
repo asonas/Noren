@@ -3,6 +3,9 @@ import WebKit
 
 @MainActor @Observable
 final class ArticlePages {
+    // Ad-heavy pages use 160 to 450 MB each.
+    static let aheadCount = 2
+
     struct Target: Equatable {
         let id: Int
         let url: URL
@@ -16,7 +19,9 @@ final class ArticlePages {
         browser.isPainted ? browser.pages.last?.underPageBackgroundColor : savedBackdrop
     }
     @ObservationIgnored private var previousWait: Task<Void, Never>?
-    @ObservationIgnored private(set) var ahead: (target: Target, browser: Browser)?
+    @ObservationIgnored private(set) var ahead: [(target: Target, browser: Browser)] = []
+    @ObservationIgnored private var memoryPressure: (any DispatchSourceMemoryPressure)?
+    private(set) var aheadLimit = aheadCount
     private let dataStore: WKWebsiteDataStore
     private let openDelay: Duration
     private let previousDelay: Duration
@@ -33,22 +38,44 @@ final class ArticlePages {
         self.settleCheck = settleCheck
         self.settleLimit = settleLimit
         browser = Browser(dataStore: dataStore, createsPage: false)
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            guard let event = source?.data else { return }
+            MainActor.assumeIsolated { self?.memoryPressureChanged(event) }
+        }
+        source.resume()
+        memoryPressure = source
     }
 
-    func show(_ target: Target?, next: Target?) async {
+    deinit { memoryPressure?.cancel() }
+
+    func memoryPressureChanged(_ event: DispatchSource.MemoryPressureEvent) {
+        if event.contains(.critical) {
+            aheadLimit = 0
+        } else if event.contains(.warning) {
+            aheadLimit = max(0, ahead.count - 1)
+        } else if event.contains(.normal) {
+            aheadLimit = Self.aheadCount
+        }
+        for page in ahead.dropFirst(aheadLimit) { page.browser.discardPages() }
+        ahead = Array(ahead.prefix(aheadLimit))
+    }
+
+    func show(_ target: Target?, next: [Target]) async {
         guard !Task.isCancelled else { return }
+        let next = Array(next.filter { $0 != target }.prefix(aheadLimit))
         rememberSize()
         if target == nil { savedBackdrop = nil }
-        if let ahead, ahead.target != target && ahead.target != next {
-            ahead.browser.discardPages()
-            self.ahead = nil
+        for page in ahead where page.target != target && !next.contains(page.target) {
+            page.browser.discardPages()
         }
+        ahead.removeAll { $0.target != target && !next.contains($0.target) }
         if target?.id != openedID {
             if target != nil, browser.isPainted {
                 savedBackdrop = browser.pages.last?.underPageBackgroundColor
             }
             previousWait?.cancel()
-            if let ahead, ahead.target == target, ahead.browser.hasCommitted {
+            if let page = ahead.first(where: { $0.target == target }), page.browser.hasCommitted {
                 if browser.isPainted { previous = browser.pages.last }
                 previousWait = Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -62,9 +89,8 @@ final class ArticlePages {
             openedID = nil
             browser.discardPages()
             if let target {
-                if let ahead, ahead.target == target {
-                    browser = ahead.browser
-                    self.ahead = nil
+                if let index = ahead.firstIndex(where: { $0.target == target }) {
+                    browser = ahead.remove(at: index).browser
                     browser.display()
                 } else {
                     do { try await Task.sleep(for: openDelay) } catch { return }
@@ -74,17 +100,28 @@ final class ArticlePages {
                 openedID = target.id
             }
         }
-        guard let next, next != target, ahead?.target != next else { return }
+        ahead = next.compactMap { target in ahead.first { $0.target == target } }
+        for (index, target) in next.enumerated() {
+            guard await settle(index: index, isLoading: {
+                (index == 0 && self.browser.isLoading) || self.ahead.contains { $0.browser.isLoading }
+            }) else { return }
+            if ahead.contains(where: { $0.target == target }) { continue }
+            rememberSize()
+            let page = Browser(dataStore: dataStore, createsPage: false)
+            page.openAhead(target.url, size: lastSize)
+            ahead.append((target, page))
+            ahead.sort { next.firstIndex(of: $0.target)! < next.firstIndex(of: $1.target)! }
+        }
+    }
+
+    private func settle(index: Int, isLoading: () -> Bool) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: settleLimit)
         repeat {
-            do { try await Task.sleep(for: settleCheck) } catch { return }
-            guard !Task.isCancelled else { return }
-        } while browser.isLoading && clock.now < deadline
-        rememberSize()
-        let page = Browser(dataStore: dataStore, createsPage: false)
-        page.openAhead(next.url, size: lastSize)
-        ahead = (next, page)
+            do { try await Task.sleep(for: settleCheck) } catch { return false }
+            guard !Task.isCancelled, index < aheadLimit else { return false }
+        } while isLoading() && clock.now < deadline
+        return true
     }
 
     private func rememberSize() {
@@ -92,6 +129,6 @@ final class ArticlePages {
     }
 
     func canShowAtOnce(_ id: Int) -> Bool {
-        ahead?.target.id == id && ahead?.browser.hasCommitted == true
+        ahead.contains { $0.target.id == id && $0.browser.hasCommitted }
     }
 }

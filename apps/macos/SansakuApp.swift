@@ -37,8 +37,8 @@ import WebKit
                 VStack(alignment: .leading, spacing: 12) {
                     Divider()
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle("次の記事を先に読み込む", isOn: $loadsNextArticleAhead)
-                        Text("読める本数に限りがあるサイトでは、開く前でも 1 本に数えられる事があります。")
+                        Toggle("次の \(ArticlePages.aheadCount) 件を先に読み込む", isOn: $loadsNextArticleAhead)
+                        Text("読める本数に限りがあるサイトでは、開く前でも読んだ本数に数えられる事があります。")
                             .font(.caption).foregroundStyle(.secondary).padding(.leading, 20)
                     }
                 }
