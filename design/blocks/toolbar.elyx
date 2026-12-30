@@ -1,8 +1,8 @@
 import "design/tokens/colors.elyx" as c
 import "design/tokens/spacing.elyx" as s
-import "design/assets/chevron.left.png" as prev
-import "design/assets/chevron.right.png" as next
-import "design/assets/arrow.clockwise.png" as refresh
+import "design/assets/page-back.svg" as prev
+import "design/assets/page-forward.svg" as next
+import "design/assets/page-reload.svg" as refresh
 
 export toolbar = frame {
   meta: {code: "apps/macos/ReaderView.swift#ReaderView.body"},

@@ -3,7 +3,7 @@ import "design/tokens/spacing.elyx" as s
 import "design/components/sidebarRow.elyx" as side
 import "design/components/articleRow.elyx" as row
 import "design/blocks/toolbar.elyx" as browser
-import "design/assets/sidebar.left.png" as toggle
+import "design/assets/sidebar-toggle.svg" as toggle
 import "design/assets/ume.svg" as ume
 import "design/assets/kyoto.jpg" as kyotoPhoto
 
