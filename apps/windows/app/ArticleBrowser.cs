@@ -141,7 +141,13 @@ internal sealed class ArticleBrowser : IArticlePage
         Notify();
         await ready;
         if (Closed) return;
-        if (Control.CoreWebView2 is null) { IsLoading = false; Notify(); return; }
+        if (Control.CoreWebView2 is null)
+        {
+            IsLoading = IsShowingArticle = false;
+            SetError(Error ?? "WebView2 Runtime が見つかりません");
+            await PaintError();
+            return;
+        }
         if (!Allowed(url.AbsoluteUri)) { IsLoading = false; SetError("この URL は開けません"); return; }
         try
         {
