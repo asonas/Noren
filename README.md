@@ -51,4 +51,4 @@ Norenは、作者が自分用に作っているアプリです。作り方と確
 
 ## ライセンス
 
-Norenは[MIT License](LICENSE)で公開しています。同梱しているSparkleなどのライセンスは、[apps/macos/ThirdPartyNotices.txt](apps/macos/ThirdPartyNotices.txt)にあります。
+Norenは[MIT License](LICENSE)で公開しています。同梱しているSparkleなどのライセンスは、[apps/macos/ThirdPartyNotices.txt](apps/macos/ThirdPartyNotices.txt)にあります。デザイン用の写真`design/assets/kyoto.jpg`はMIT Licenseの対象外で、撮影者と使用条件は[design/assets/README.md](design/assets/README.md)にあります。
