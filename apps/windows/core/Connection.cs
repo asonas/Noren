@@ -116,7 +116,7 @@ public sealed class Connection
             var reader = new ReaderModel(candidate.Value, bootstrap);
             retained = true; Model = reader; Notify();
             if (ticket != revision) return;
-            await reader.Load();
+            await reader.Select(ItemScope.Unread);
         }
         catch (Exception error)
         {

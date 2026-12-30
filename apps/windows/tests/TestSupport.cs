@@ -44,7 +44,7 @@ internal static class Fixtures
     public static ItemPage Page(IEnumerable<int> ids, string? cursor = null) => new()
     { Items = ids.Select(id => Article(id)).ToArray(), NextCursor = cursor };
     public static Bootstrap Snapshot(int unread = 3, bool? auto = true, SortOrder order = SortOrder.Desc) => new()
-    { Feeds = [], UnreadCount = unread, Settings = new Settings { DefaultSort = order, AutoMarkRead = auto } };
+    { Feeds = [], Tags = [], UnreadCount = unread, Settings = new Settings { DefaultSort = order, AutoMarkRead = auto } };
     public static KonpeitoException? Error(string? name) => name switch
     {
         null or "ok" => null,
@@ -65,7 +65,7 @@ internal static class Fixtures
 internal sealed class Stub : IKonpeitoClient
 {
     public record Call(int Id, bool Read);
-    public record ListCall(SortOrder Order, string? Cursor, int Limit);
+    public record ListCall(SortOrder Order, string? Cursor, int Limit, ItemScope Scope = default);
     public List<Call> Writes { get; } = [];
     public List<ListCall> Lists { get; } = [];
     public List<TaskCompletionSource<ItemPage>> Pages { get; } = [];
@@ -75,9 +75,9 @@ internal sealed class Stub : IKonpeitoClient
     private readonly HashSet<int> confirmed = [];
     public Task<Bootstrap> Bootstrap() => Task.FromResult(ServerIds is null ? Snapshot :
         Snapshot with { UnreadCount = Snapshot.UnreadCount - confirmed.Count });
-    public Task<ItemPage> Items(SortOrder order = SortOrder.Desc, string? cursor = null, int limit = 50)
+    public Task<ItemPage> Items(ItemScope scope, SortOrder order = SortOrder.Desc, string? cursor = null, int limit = 50)
     {
-        Lists.Add(new(order, cursor, limit));
+        Lists.Add(new(order, cursor, limit, scope));
         if (ServerIds is not null) return Task.FromResult(Fixtures.Page(ServerIds.Where(id => !confirmed.Contains(id))));
         var completion = new TaskCompletionSource<ItemPage>(); Pages.Add(completion); return completion.Task;
     }

@@ -20,7 +20,7 @@ public sealed class ReadingRulesTests
                     initial.TryGetProperty("autoMarkRead", out var auto) ? auto.GetBoolean() : null)
             };
             var model = new ReaderModel(stub, stub.Snapshot);
-            pump.Complete(model.Load());
+            pump.Complete(model.Select(ItemScope.Unread));
             Task? reload = null;
             var index = 0;
             foreach (var step in scenario.GetProperty("steps").EnumerateArray())

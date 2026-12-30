@@ -14,6 +14,16 @@ public sealed class ReaderModel
     private Dictionary<int, string> feedNames = [];
     public string FeedName(int feedId) => feedNames.GetValueOrDefault(feedId, "");
     private List<Article> items = [];
+    private List<Feed> feeds = [];
+    private Tag[] tags = [];
+    private bool unreadOnlyFeeds;
+    public IReadOnlyList<Feed> Feeds => feeds.AsReadOnly();
+    public ItemScope Scope { get; private set; } = ItemScope.Unread;
+    public Feed[] SectionFeeds(int? tagId) => feeds.Where(f =>
+        (tagId is { } id ? f.Tags.Any(t => t.Id == id) : f.Tags.Length == 0) &&
+        (!unreadOnlyFeeds || f.UnreadCount > 0 || Scope == ItemScope.ForFeed(f.Id))).ToArray();
+    public Tag[] SidebarTags => tags.Where(t => !unreadOnlyFeeds || Scope == ItemScope.ForTag(t.Id) ||
+        SectionFeeds(t.Id).Length > 0).ToArray();
     public IReadOnlyList<Article> Items => items.AsReadOnly();
     public int UnreadCount { get; private set; }
     public int? SelectedId { get; private set; }
@@ -29,10 +39,12 @@ public sealed class ReaderModel
         Changed?.Invoke(this, new ReaderChangedEventArgs(kind, id));
     private int generation, writeRevision;
     private string? cursor;
-    private bool listed, autoMarkRead, autoStopped, judgedSelection;
+    private ItemScope? listedScope;
+    private bool autoMarkRead, autoStopped, judgedSelection;
     private Task? moreTask;
-    private sealed class Write(bool confirmed, bool desired)
+    private sealed class Write(int feedId, bool confirmed, bool desired)
     {
+        public int FeedId = feedId;
         public bool Confirmed = confirmed;
         public bool Desired = desired;
         public Task Task = System.Threading.Tasks.Task.CompletedTask;
@@ -46,6 +58,8 @@ public sealed class ReaderModel
     }
     private void Apply(Bootstrap snapshot)
     {
+        feeds = snapshot.Feeds.ToList(); tags = snapshot.Tags;
+        unreadOnlyFeeds = snapshot.Settings.UnreadOnlyFeeds == true;
         feedNames = snapshot.Feeds.GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First().DisplayName);
         UnreadCount = snapshot.UnreadCount;
         Order = snapshot.Settings.DefaultSort;
@@ -58,11 +72,22 @@ public sealed class ReaderModel
         return items.Skip(index + 1).Where(a => a.Url is not null).Take(count).ToArray();
     }
     public Task Reload() => Replace(true);
-    public Task Load() => Replace(false);
+    public Task Select(ItemScope scope)
+    {
+        if (Scope != scope)
+        {
+            items = []; SelectedId = null; judgedSelection = false;
+            cursor = null; listedScope = null;
+            Scope = scope;
+            Notify(ReaderChange.Replaced);
+        }
+        return Replace(false);
+    }
     private async Task Replace(bool bootstrap)
     {
         RetryDeferred();
         var ticket = ++generation;
+        var requestedScope = Scope;
         IsLoading = true; IsLoadingMore = false; moreTask = null;
         LastError = null; WriteError = null; Notify();
         try
@@ -76,7 +101,7 @@ public sealed class ReaderModel
                 if (ticket != generation) return;
                 if (snapshot is not null) autoStopped = false;
                 var order = snapshot?.Settings.DefaultSort ?? Order;
-                var page = await client.Items(order);
+                var page = await client.Items(requestedScope, order);
                 if (ticket != generation) return;
                 if (revision != writeRevision) continue;
                 if (snapshot is not null) Apply(snapshot);
@@ -91,7 +116,7 @@ public sealed class ReaderModel
                         : before is not null ? refreshed.FindIndex(a => a.Id == before.Id) + 1 : 0;
                     refreshed.Insert(position, selected);
                 }
-                items = refreshed; listed = true; cursor = page.NextCursor;
+                items = refreshed; listedScope = requestedScope; cursor = page.NextCursor;
                 Notify(ReaderChange.Replaced); return;
             }
         }
@@ -101,7 +126,7 @@ public sealed class ReaderModel
     public Task LoadMore()
     {
         if (moreTask is not null) return moreTask;
-        if (IsLoading || !listed || cursor is null) return Task.CompletedTask;
+        if (IsLoading || listedScope != Scope || cursor is null) return Task.CompletedTask;
         // Yield before fetching so even a synchronous client cannot leave a completed task installed.
         moreTask = FetchMore(cursor, generation);
         return moreTask;
@@ -113,7 +138,7 @@ public sealed class ReaderModel
         IsLoadingMore = true; Notify();
         try
         {
-            var page = await client.Items(Order, next);
+            var page = await client.Items(Scope, Order, next);
             if (ticket != generation) return;
             var ids = items.Select(a => a.Id).ToHashSet();
             items.AddRange(page.Items.Where(a => ids.Add(a.Id)));
@@ -156,12 +181,15 @@ public sealed class ReaderModel
         judgedSelection = true;
         if (autoMarkRead && !autoStopped && SelectedArticle is { } article) SetRead(article, true);
     }
-    private void Update(int id, bool old, bool read)
+    private void Update(int id, int feedId, bool old, bool read)
     {
         if (old == read) return;
         var index = items.FindIndex(a => a.Id == id);
         if (index >= 0) items[index] = items[index] with { IsRead = read };
         UnreadCount = Math.Max(0, UnreadCount + (read ? -1 : 1));
+        var feedIndex = feeds.FindIndex(f => f.Id == feedId);
+        if (feedIndex >= 0) feeds[feedIndex] = feeds[feedIndex] with
+        { UnreadCount = Math.Max(0, feeds[feedIndex].UnreadCount + (read ? -1 : 1)) };
         Notify(ReaderChange.ReadChanged, id); Notify();
     }
     private void SetRead(Article article, bool read)
@@ -169,13 +197,13 @@ public sealed class ReaderModel
         deferred.Remove(article.Id);
         if (article.IsRead == read) return;
         if (deferred.Count == 0) WriteError = null;
-        writeRevision++; Update(article.Id, article.IsRead, read);
+        writeRevision++; Update(article.Id, article.FeedId, article.IsRead, read);
         if (writes.TryGetValue(article.Id, out var pending)) { pending.Desired = read; return; }
-        StartWrite(article.Id, article.IsRead, read);
+        StartWrite(article.Id, article.FeedId, article.IsRead, read);
     }
-    private void StartWrite(int id, bool confirmed, bool desired)
+    private void StartWrite(int id, int feedId, bool confirmed, bool desired)
     {
-        var write = new Write(confirmed, desired);
+        var write = new Write(feedId, confirmed, desired);
         writes[id] = write;
         write.Task = SendRead(id);
     }
@@ -187,8 +215,8 @@ public sealed class ReaderModel
         {
             var confirmed = items.Find(a => a.Id == id)?.IsRead ?? write.Confirmed;
             if (confirmed == write.Desired) continue;
-            writeRevision++; Update(id, confirmed, write.Desired);
-            StartWrite(id, confirmed, write.Desired);
+            writeRevision++; Update(id, write.FeedId, confirmed, write.Desired);
+            StartWrite(id, write.FeedId, confirmed, write.Desired);
         }
         WriteError = null; Notify();
     }
@@ -212,9 +240,9 @@ public sealed class ReaderModel
                 catch (Exception error)
                 {
                     var reason = Reason(error);
-                    Update(id, write.Desired, write.Confirmed);
+                    Update(id, write.FeedId, write.Desired, write.Confirmed);
                     if (write.Confirmed != write.Desired && (Retryable(reason) || reason.Reason == KonpeitoError.RateLimited))
-                        deferred[id] = new Write(write.Confirmed, write.Desired);
+                        deferred[id] = new Write(write.FeedId, write.Confirmed, write.Desired);
                     WriteError = reason;
                     if (reason.Reason == KonpeitoError.Authentication) autoStopped = true;
                     Notify(); return;

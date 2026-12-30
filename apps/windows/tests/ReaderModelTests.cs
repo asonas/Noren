@@ -6,14 +6,14 @@ namespace Noren.Core.Tests;
 public sealed class ReaderModelTests
 {
     [TestMethod]
-    public void ReloadRefreshesFeedNamesWithoutTrackingFeedUnreadChanges()
+    public void ReloadRefreshesFeedNames()
     {
         using var pump = new Pump(); var stub = new Stub { ServerIds = [1] };
-        stub.Snapshot = Fixtures.Snapshot() with { Feeds = [new Feed { Id = 1, Title = "First", UnreadCount = 3 }] };
+        stub.Snapshot = Fixtures.Snapshot() with { Feeds = [new Feed { Id = 1, Title = "First", Tags = [], UnreadCount = 3 }] };
         var model = new ReaderModel(stub, stub.Snapshot);
-        pump.Complete(model.Load()); pump.Complete(model.SelectArticle(1)); model.ToggleRead(); pump.Drain();
+        pump.Complete(model.Select(ItemScope.Unread)); pump.Complete(model.SelectArticle(1)); model.ToggleRead(); pump.Drain();
         Assert.AreEqual("First", model.FeedName(1)); stub.Finish(); pump.Drain();
-        stub.Snapshot = Fixtures.Snapshot() with { Feeds = [new Feed { Id = 1, Title = "First", CustomTitle = "Renamed" }] };
+        stub.Snapshot = Fixtures.Snapshot() with { Feeds = [new Feed { Id = 1, Title = "First", CustomTitle = "Renamed", Tags = [], UnreadCount = 0 }] };
         pump.Complete(model.Reload()); Assert.AreEqual("Renamed", model.FeedName(1));
     }
 
@@ -22,7 +22,7 @@ public sealed class ReaderModelTests
     {
         using var pump = new Pump();
         var stub = new Stub(); var model = new ReaderModel(stub);
-        var load = model.Load();
+        var load = model.Select(ItemScope.Unread);
         stub.Pages[0].SetResult(new ItemPage { Items = new[] { 3, 1, 2, 4, 5 }.Select(id =>
             Fixtures.Article(id, url: id is 3 or 2 or 5 ? $"https://example.invalid/{id}" : null)).ToArray() });
         pump.Complete(load);
@@ -44,7 +44,7 @@ public sealed class ReaderModelTests
         var events = new List<ReaderChangedEventArgs>(); model.Changed += (_, e) => events.Add(e);
         var reload = model.Reload();
         Assert.IsTrue(model.IsLoading); Assert.IsFalse(model.IsLoadingMore);
-        Assert.AreEqual(new Stub.ListCall(SortOrder.Asc, null, 50), stub.Lists[0]);
+        Assert.AreEqual(new Stub.ListCall(SortOrder.Asc, null, 50, ItemScope.Unread), stub.Lists[0]);
         stub.Pages[0].SetResult(Fixtures.Page(Enumerable.Range(1, 50), "next")); pump.Complete(reload);
         Assert.IsTrue(events.Any(e => e.Kind == ReaderChange.Replaced));
         pump.Complete(model.SelectPrevious()); Assert.IsNull(model.SelectedId);
@@ -90,7 +90,7 @@ public sealed class ReaderModelTests
     {
         using var pump = new Pump();
         var stub = new Stub(); var model = new ReaderModel(stub);
-        var load = model.Load(); stub.Pages[0].SetResult(Fixtures.Page([1], "more")); pump.Complete(load);
+        var load = model.Select(ItemScope.Unread); stub.Pages[0].SetResult(Fixtures.Page([1], "more")); pump.Complete(load);
         var first = model.SelectNext(); pump.Drain();
         stub.Pages[1].SetException(new KonpeitoException(KonpeitoError.RateLimited)); pump.Complete(first);
         Assert.AreEqual(1, model.SelectedId); Assert.IsTrue(model.HasMore);
@@ -107,7 +107,7 @@ public sealed class ReaderModelTests
     {
         using var pump = new Pump();
         var stub = new Stub(); var model = new ReaderModel(stub);
-        var load = model.Load(); stub.Pages[0].SetResult(Fixtures.Page([1, 2, 3])); pump.Complete(load);
+        var load = model.Select(ItemScope.Unread); stub.Pages[0].SetResult(Fixtures.Page([1, 2, 3])); pump.Complete(load);
         pump.Complete(model.SelectArticle(2));
         var reload = model.Reload(); stub.Pages[1].SetResult(Fixtures.Page([1, 3])); pump.Complete(reload);
         CollectionAssert.AreEqual(new[] { 1, 2, 3 }, model.Items.Select(a => a.Id).ToArray());
@@ -125,7 +125,7 @@ public sealed class ReaderModelTests
     {
         using var pump = new Pump();
         var stub = new Stub(); var model = new ReaderModel(stub, stub.Snapshot);
-        var load = model.Load(); stub.Pages[0].SetResult(Fixtures.Page([1, 2, 3])); pump.Complete(load);
+        var load = model.Select(ItemScope.Unread); stub.Pages[0].SetResult(Fixtures.Page([1, 2, 3])); pump.Complete(load);
         pump.Complete(model.SelectArticle(2));
         var reload = model.Reload(); model.ToggleRead(); pump.Drain();
         stub.Pages[1].SetResult(Fixtures.Page([1, 2, 3])); pump.Drain();
@@ -147,7 +147,7 @@ public sealed class ReaderModelTests
     {
         using var pump = new Pump();
         var stub = new Stub { ServerIds = [1, 2, 3] }; var model = new ReaderModel(stub, stub.Snapshot);
-        pump.Complete(model.Load()); pump.Complete(model.SelectArticle(2));
+        pump.Complete(model.Select(ItemScope.Unread)); pump.Complete(model.SelectArticle(2));
         var events = new List<ReaderChangedEventArgs>(); model.Changed += (_, e) => events.Add(e);
         model.ToggleRead(); pump.Drain();
         Assert.AreEqual(2, model.UnreadCount);

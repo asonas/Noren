@@ -34,7 +34,7 @@ public sealed class ConnectionTests
         public int Disposes { get; private set; }
         public int Lists { get; private set; }
         public Task<Bootstrap> Bootstrap() => Snapshot.Task;
-        public Task<ItemPage> Items(SortOrder order = SortOrder.Desc, string? cursor = null, int limit = 50)
+        public Task<ItemPage> Items(ItemScope scope, SortOrder order = SortOrder.Desc, string? cursor = null, int limit = 50)
         { Lists++; return Page.Task; }
         public Task SetRead(int id, bool read) => Task.CompletedTask;
         public void Dispose() => Disposes++;
