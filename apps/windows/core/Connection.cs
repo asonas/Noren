@@ -16,10 +16,17 @@ public sealed class Connection
     private readonly IServerSetting setting;
     private readonly Func<KonpeitoServer, string, IKonpeitoClient> createClient;
     private readonly bool localOnly;
-    private sealed class Owned(IKonpeitoClient value)
+    private sealed class Owned(IKonpeitoClient value) : IKonpeitoClient
     {
         public IKonpeitoClient Value { get; } = value;
         private bool disposed;
+        private void Check() => ObjectDisposedException.ThrowIf(disposed, this);
+        public async Task<Bootstrap> Bootstrap()
+        { Check(); var result = await Value.Bootstrap(); Check(); return result; }
+        public async Task<ItemPage> Items(ItemScope scope, SortOrder order = SortOrder.Desc, string? cursor = null, int limit = 50)
+        { Check(); var result = await Value.Items(scope, order, cursor, limit); Check(); return result; }
+        public async Task SetRead(int id, bool read)
+        { Check(); await Value.SetRead(id, read); Check(); }
         public void Dispose()
         {
             if (disposed) return;
@@ -28,6 +35,7 @@ public sealed class Connection
         }
     }
     private Owned? client;
+    private Owned? pending;
     private int revision;
     private string urlText;
     public Connection(ITokenStore tokens, IServerSetting setting,
@@ -80,15 +88,15 @@ public sealed class Connection
         { Message = "アクセストークンに使えない文字があります"; Notify(); return; }
         var ticket = ++revision;
         IsConnecting = true; Message = null;
-        client?.Dispose(); client = null; Model = null; Notify();
+        Notify();
         Owned? candidate = null;
         var retained = false;
         try
         {
             if (ticket != revision) return;
             candidate = new(createClient(server, token));
-            client = candidate;
-            var bootstrap = await candidate.Value.Bootstrap();
+            pending = candidate;
+            var bootstrap = await candidate.Bootstrap();
             if (ticket != revision) return;
             string? previousToken = null;
             var attemptedSave = false;
@@ -113,8 +121,10 @@ public sealed class Connection
                 Message = "トークンを保存できませんでした"; RefreshSavedToken(); return;
             }
             HasSavedConnection = true; HasSavedToken = true; urlText = server.Origin.AbsoluteUri;
-            var reader = new ReaderModel(candidate.Value, bootstrap);
-            retained = true; Model = reader; Notify();
+            var reader = new ReaderModel(candidate, bootstrap);
+            var previous = client;
+            retained = true; client = candidate; pending = null; Model = reader;
+            previous?.Dispose(); Notify();
             if (ticket != revision) return;
             await reader.Select(ItemScope.Unread);
         }
@@ -127,8 +137,8 @@ public sealed class Connection
             if (!retained)
             {
                 candidate?.Dispose();
-                if (ReferenceEquals(client, candidate)) client = null;
             }
+            if (ReferenceEquals(pending, candidate)) pending = null;
             if (ticket == revision) { IsConnecting = false; Notify(); }
         }
     }
@@ -136,6 +146,7 @@ public sealed class Connection
     {
         revision++; IsConnecting = false;
         client?.Dispose(); client = null; Model = null;
+        pending?.Dispose(); pending = null;
         try
         {
             if (setting.Server is { } saved) tokens.Delete(Server(saved));

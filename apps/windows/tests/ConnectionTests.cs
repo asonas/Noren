@@ -30,13 +30,15 @@ public sealed class ConnectionTests
     private sealed class Client : IKonpeitoClient, IDisposable
     {
         public TaskCompletionSource<Bootstrap> Snapshot { get; } = new();
-        public TaskCompletionSource<ItemPage> Page { get; } = new();
+        public TaskCompletionSource<ItemPage> Page { get; set; } = new();
+        public TaskCompletionSource? Write { get; set; }
+        public int Writes { get; private set; }
         public int Disposes { get; private set; }
         public int Lists { get; private set; }
         public Task<Bootstrap> Bootstrap() => Snapshot.Task;
         public Task<ItemPage> Items(ItemScope scope, SortOrder order = SortOrder.Desc, string? cursor = null, int limit = 50)
         { Lists++; return Page.Task; }
-        public Task SetRead(int id, bool read) => Task.CompletedTask;
+        public Task SetRead(int id, bool read) { Writes++; return Write?.Task ?? Task.CompletedTask; }
         public void Dispose() => Disposes++;
         public void Succeed()
         { Snapshot.SetResult(Fixtures.Snapshot()); Page.SetResult(Fixtures.Page([1, 2])); }
@@ -106,8 +108,11 @@ public sealed class ConnectionTests
         Assert.AreEqual("private-token", setup.Tokens.Values.Single().Value);
         connection.UrlText = "other.invalid"; Assert.IsFalse(connection.HasSavedToken);
         connection.UrlText = "example.invalid"; Assert.IsTrue(connection.HasSavedToken);
-        connect = connection.Connect(""); Assert.AreEqual(1, setup.Clients[0].Disposes);
+        var previous = connection.Model;
+        connect = connection.Connect(""); Assert.AreEqual(0, setup.Clients[0].Disposes);
+        Assert.AreSame(previous, connection.Model);
         setup.Clients[1].Succeed(); pump.Complete(connect);
+        Assert.AreEqual(1, setup.Clients[0].Disposes);
         var restored = setup.Connection(); var restore = restored.Restore();
         setup.Clients[2].Succeed(); pump.Complete(restore); Assert.IsNotNull(restored.Model);
         restored.Forget(); Assert.AreEqual(1, setup.Clients[2].Disposes);
@@ -115,6 +120,66 @@ public sealed class ConnectionTests
         Assert.IsFalse(restored.HasSavedToken); Assert.IsFalse(restored.HasSavedConnection); Assert.IsNull(restored.Message);
         pump.Complete(restored.Restore()); Assert.AreEqual(3, setup.Clients.Count);
         connection.Forget();
+        Assert.AreEqual(1, setup.Clients[0].Disposes);
+    }
+    [TestMethod]
+    public void FailedReconnectKeepsModelAndClientUsable()
+    {
+        foreach (var failure in new[] { "bootstrap", "token", "setting" })
+        {
+            using var pump = new Pump(); var setup = new Setup(); var connection = setup.Connection();
+            connection.UrlText = "example.invalid";
+            var connect = connection.Connect("old-token"); setup.Clients[0].Succeed(); pump.Complete(connect);
+            var model = connection.Model!; pump.Complete(model.SelectArticle(1));
+            connect = connection.Connect("new-token");
+            Assert.AreSame(model, connection.Model); Assert.AreEqual(0, setup.Clients[0].Disposes);
+            setup.Tokens.FailSave = failure == "token"; setup.Setting.Fail = failure == "setting";
+            if (failure == "bootstrap") setup.Clients[1].Snapshot.SetException(new KonpeitoException(KonpeitoError.Connection));
+            else setup.Clients[1].Snapshot.SetResult(Fixtures.Snapshot());
+            pump.Complete(connect);
+            Assert.AreSame(model, connection.Model); Assert.AreEqual(1, model.SelectedId);
+            Assert.AreEqual(0, setup.Clients[0].Disposes); Assert.AreEqual(1, setup.Clients[1].Disposes);
+            Assert.AreEqual(failure == "bootstrap" ? "konpeito につながりません" : "トークンを保存できませんでした", connection.Message);
+            pump.Complete(model.Select(ItemScope.Unread)); model.ToggleRead(); pump.Drain();
+            Assert.AreEqual(2, setup.Clients[0].Lists); Assert.AreEqual(1, setup.Clients[0].Writes);
+            setup.Setting.Fail = false; setup.Tokens.FailSave = false; connection.Forget();
+        }
+    }
+    [TestMethod]
+    public void ForgetDuringReconnectDisposesBothClientsOnce()
+    {
+        using var pump = new Pump(); var setup = new Setup(); var connection = setup.Connection();
+        connection.UrlText = "example.invalid";
+        var connect = connection.Connect("old-token"); setup.Clients[0].Succeed(); pump.Complete(connect);
+        connect = connection.Connect("new-token"); connection.Forget();
+        Assert.IsNull(connection.Model); Assert.IsFalse(connection.IsConnecting);
+        Assert.IsTrue(setup.Clients.All(client => client.Disposes == 1));
+        setup.Clients[1].Snapshot.SetResult(Fixtures.Snapshot()); pump.Complete(connect);
+        Assert.IsNull(connection.Model); Assert.IsNull(setup.Setting.Server);
+        Assert.IsTrue(setup.Clients.All(client => client.Disposes == 1));
+        Assert.AreEqual(0, setup.Clients[1].Lists);
+    }
+    [TestMethod]
+    public void RetiredModelCannotContinueReadsOrWritesIntoNewConnection()
+    {
+        using var pump = new Pump(); var setup = new Setup(); var connection = setup.Connection();
+        connection.UrlText = "example.invalid";
+        var connect = connection.Connect("old-token"); setup.Clients[0].Succeed(); pump.Complete(connect);
+        var old = connection.Model!; pump.Complete(old.SelectArticle(1));
+        setup.Clients[0].Page = new();
+        var loading = old.Select(ItemScope.Unread);
+        var writing = new TaskCompletionSource();
+        setup.Clients[0].Write = writing; old.ToggleRead(); pump.Drain();
+        old.ToggleRead();
+        connect = connection.Connect("new-token"); setup.Clients[1].Succeed(); pump.Complete(connect);
+        var current = connection.Model!;
+        setup.Clients[0].Page.SetResult(Fixtures.Page([99]));
+        writing.SetResult(); pump.Complete(loading);
+        pump.Complete(old.Select(ItemScope.Unread)); old.ToggleRead(); pump.Drain();
+        Assert.AreSame(current, connection.Model); Assert.IsNull(current.LastError); Assert.IsNull(current.WriteError);
+        Assert.AreEqual(1, current.Items[0].Id); Assert.IsFalse(current.Items[0].IsRead);
+        Assert.AreEqual(2, setup.Clients[0].Lists); Assert.AreEqual(1, setup.Clients[0].Writes);
+        Assert.AreEqual(1, setup.Clients[0].Disposes); connection.Forget();
     }
     [TestMethod]
     public void ForgetDiscardsPendingBootstrapAndDoesNotResetNewAttempt()
