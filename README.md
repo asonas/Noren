@@ -48,3 +48,7 @@ konpeitoは、自分のCloudflareアカウントで動かす、1人用のフィ�
 ## 開発
 
 Norenは、作者が自分用に作っているアプリです。作り方と確認用のコマンドは[docs/development.md](docs/development.md)、版の公開の手順は[docs/release.md](docs/release.md)にあります。
+
+## ライセンス
+
+Norenは[MIT License](LICENSE)で公開しています。同梱しているSparkleなどのライセンスは、[apps/macos/ThirdPartyNotices.txt](apps/macos/ThirdPartyNotices.txt)にあります。
