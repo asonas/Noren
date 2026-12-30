@@ -32,4 +32,4 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 
 ## フォルダ
 
-`apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/adblock` は広告ブロックの拡張の取得と実行、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Noren.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
+`apps/macos` は本体の画面、`apps/shared` は共通のブラウザとキー判定、`apps/adblock` は広告ブロックの拡張の取得と実行、`apps/login-check` は確認用の画面、`apps/sharedTests` は共通部品のテスト。`apps/windows` は Windows 版で、開発の仕方は [apps/windows/README.md](../apps/windows/README.md) にある。`rules` は、既読の決まりと入力欄の見分け方を macOS 版と Windows 版の両方のテストが読むためのデータ。`core` は KonpeitoAPI と ReaderCore の local package。`scripts` は手元の konpeito、永続化と更新の確認、版の公開に使う。アイコンは `apps/macos/Noren.icon` で、Icon Composer で開ける。`project.yml` から `Sansaku.xcodeproj` と Info.plist を生成し、Info.plist は管理対象にする。
