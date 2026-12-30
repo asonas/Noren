@@ -61,6 +61,7 @@ internal static partial class Checks
     }
     internal static async Task Run(MainWindow window)
     {
+        var duration = Stopwatch.StartNew();
         int exit = 1;
         try
         {
@@ -84,6 +85,13 @@ internal static partial class Checks
             Native.SetWindowPos(window.Hwnd, new nint(1), 0, 0, 0, 0, 0x13);
             await Task.Delay(100);
             window.AssumeForeground();
+            if (Name == "browser")
+            {
+                bool ok = await Browser(window, TimeSpan.FromSeconds(37) - duration.Elapsed);
+                Log(writer => { writer.WriteString("event", "done"); writer.WriteBoolean("ok", ok); });
+                exit = ok ? 0 : 1;
+                return;
+            }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Name == "look" ? 37 : 39));
             await (Name == "look" ? Look(window) : RunCase(window)).WaitAsync(timeout.Token);
             Log(writer => { writer.WriteString("event", "done"); writer.WriteBoolean("ok", true); });

@@ -64,7 +64,35 @@ internal sealed class LocalServer : IDisposable
             int status = 200;
             string type = "text/html; charset=utf-8";
             var path = uri.AbsolutePath;
-            if (path == "/hand-composition" && PageKind == "hand")
+            if (path == "/browser-download")
+            {
+                output = "noren browser check attachment"u8.ToArray();
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=noren-browser-check-{Guid.NewGuid():N}.txt\r\nContent-Length: {output.Length}\r\nConnection: close\r\n\r\n"), stop.Token);
+                await stream.WriteAsync(output, stop.Token);
+                return;
+            }
+            else if (path.StartsWith("/browser/"))
+            {
+                output = Encoding.UTF8.GetBytes("""
+                    <!doctype html><meta charset=utf-8><title>Browser check</title>
+                    <style>a{display:block;width:250px;height:45px}body{margin:20px}</style>
+                    <p id=content>browser article</p><a id=popup href=/browser/child target=_blank rel=opener>child</a>
+                    <a id=download href=/browser-download>download</a><a id=scheme href=mailto:noren-check@example.invalid>mail</a>
+                    <p id=section>section</p><p id=message></p>
+                    <script>
+                    window.loadToken=crypto.randomUUID(); window.ticks=0;
+                    setInterval(()=>window.ticks++,50);
+                    addEventListener('message',e=>{if(e.origin===location.origin && e.data==='child-ready')document.querySelector('#message').textContent=e.data});
+                    if(location.pathname==='/browser/child' && opener)opener.postMessage('child-ready',location.origin);
+                    if(location.pathname==='/browser/22'){
+                      window.open('/browser/unwanted'); alert('ahead alert');
+                      Notification.requestPermission().then(v=>window.permission=v);
+                      window.quietFinished=true;
+                    }
+                    </script>
+                    """);
+            }
+            else if (path == "/hand-composition" && PageKind == "hand")
             {
                 using var json = JsonDocument.Parse(new string(body));
                 var phase = json.RootElement.GetProperty("phase").GetString();
