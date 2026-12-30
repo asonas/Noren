@@ -1,0 +1,148 @@
+[
+  {
+    "name": "input without type",
+    "html": "<input id=\"target\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "input text",
+    "html": "<input id=\"target\" type=\"text\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "input search",
+    "html": "<input id=\"target\" type=\"search\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "input email",
+    "html": "<input id=\"target\" type=\"email\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "input password",
+    "html": "<input id=\"target\" type=\"password\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "input number",
+    "html": "<input id=\"target\" type=\"number\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "input button",
+    "html": "<input id=\"target\" type=\"button\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input checkbox",
+    "html": "<input id=\"target\" type=\"checkbox\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input radio",
+    "html": "<input id=\"target\" type=\"radio\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input submit",
+    "html": "<input id=\"target\" type=\"submit\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input reset",
+    "html": "<input id=\"target\" type=\"reset\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input range",
+    "html": "<input id=\"target\" type=\"range\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input color",
+    "html": "<input id=\"target\" type=\"color\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input file",
+    "html": "<input id=\"target\" type=\"file\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "input image",
+    "html": "<input id=\"target\" type=\"image\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "textarea",
+    "html": "<textarea id=\"target\"></textarea>",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "select",
+    "html": "<select id=\"target\"></select>",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "contenteditable",
+    "html": "<div id=\"target\" contenteditable>edit</div>",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "editable child",
+    "html": "<div contenteditable><span id=\"target\" tabindex=\"0\">edit</span></div>",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "shadow input",
+    "html": "<div id=\"host\"></div>",
+    "focus": "let root=document.getElementById('host').attachShadow({mode:'open'}); root.innerHTML='<input>'; root.querySelector('input').focus()",
+    "editing": true
+  },
+  {
+    "name": "same origin frame",
+    "html": "<iframe id=\"frame\" srcdoc=\"<input id=target>\"></iframe>",
+    "focus": "document.getElementById('frame').contentDocument.getElementById('target').focus()",
+    "editing": true
+  },
+  {
+    "name": "link",
+    "html": "<a id=\"target\" href=\"#\">link</a>",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "role only",
+    "html": "<div id=\"target\" role=\"textbox\" tabindex=\"0\">text</div>",
+    "focus": "document.getElementById('target').focus()",
+    "editing": false
+  },
+  {
+    "name": "blur",
+    "html": "<input id=\"target\">",
+    "focus": "document.getElementById('target').focus()",
+    "editing": true,
+    "then": "document.getElementById('target').blur()",
+    "thenEditing": false
+  }
+]

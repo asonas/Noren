@@ -1,0 +1,2090 @@
+{
+  "aheadCount": 2,
+  "openDelayMs": 200,
+  "displayedMs": 1000,
+  "responses": [
+    {
+      "status": 200,
+      "hasBody": true,
+      "readable": true
+    },
+    {
+      "status": 403,
+      "hasBody": true,
+      "readable": true
+    },
+    {
+      "status": 404,
+      "hasBody": true,
+      "readable": true
+    },
+    {
+      "status": 404,
+      "hasBody": false,
+      "readable": false
+    },
+    {
+      "status": 500,
+      "hasBody": true,
+      "readable": false
+    },
+    {
+      "status": 503,
+      "hasBody": true,
+      "readable": false
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "automatic needs the setting (absent)",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "automatic needs the setting (false)",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": false
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "fresh selection and manual unread",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "next",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "coalescing final False",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "coalescing final True",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "failure connection",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "connection",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "connection",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "connection"
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "connection"
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": "connection"
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "rateLimited",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "reload",
+          "pending": true,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "failure http500",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "http500",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "http500",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "http500"
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "http500"
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": "http500"
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "rateLimited",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "reload",
+          "pending": true,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "failure rateLimited",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "rateLimited",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "rateLimited",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "reload",
+          "pending": true,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "failure authentication",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "authentication",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "authentication"
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "authentication"
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "authentication"
+          }
+        },
+        {
+          "op": "reload",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "next",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "failure http403",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "http403",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "http403"
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "http403"
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "reload",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "deferred success after another success",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "rateLimited",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1,
+              2
+            ],
+            "unread": 1,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 1,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "reload waits and skips matching final write",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "reload",
+          "pending": true,
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "manual toggle discards deferred",
+      "initial": {
+        "ids": [
+          1,
+          2,
+          3
+        ],
+        "unread": 3,
+        "autoMarkRead": true
+      },
+      "steps": [
+        {
+          "op": "select",
+          "id": 2,
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "rateLimited",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": "rateLimited"
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [
+              2
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "toggle",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 2,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "previous",
+          "expect": {
+            "selected": 1,
+            "read": [],
+            "unread": 3,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "displayed",
+          "id": 1,
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        },
+        {
+          "op": "finishWrite",
+          "result": "ok",
+          "expect": {
+            "selected": 1,
+            "read": [
+              1
+            ],
+            "unread": 2,
+            "writes": [
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": true
+              },
+              {
+                "id": 2,
+                "read": false
+              },
+              {
+                "id": 1,
+                "read": true
+              }
+            ],
+            "writeError": null
+          }
+        }
+      ]
+    }
+  ]
+}
