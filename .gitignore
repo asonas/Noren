@@ -8,3 +8,5 @@ build/
 *.xcodeproj
 
 .worktrees/
+apps/windows/**/bin/
+apps/windows/**/obj/
