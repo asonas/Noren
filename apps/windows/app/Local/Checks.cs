@@ -80,7 +80,8 @@ internal static partial class Checks
             }
             double scale = Native.GetDpiForWindow(window.Hwnd) / 96.0;
             var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
-            int width = (int)((Name == "look" ? 1100 : 1000) * scale), height = (int)((Name == "look" ? 760 : 640) * scale);
+            int width = Math.Min((int)((Name == "look" ? 1280 : 1000) * scale), area.Width);
+            int height = Math.Min((int)((Name == "look" ? 844 : 640) * scale), area.Height);
             window.AppWindow.MoveAndResize(new RectInt32(area.X + area.Width - width, area.Y + area.Height - height, width, height));
             Native.SetWindowPos(window.Hwnd, new nint(1), 0, 0, 0, 0, 0x13);
             await Task.Delay(100);
@@ -92,7 +93,7 @@ internal static partial class Checks
                 exit = ok ? 0 : 1;
                 return;
             }
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Name == "look" ? 37 : 39));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Name == "look" ? 49 : 39));
             await (Name == "look" ? Look(window) : RunCase(window)).WaitAsync(timeout.Token);
             Log(writer => { writer.WriteString("event", "done"); writer.WriteBoolean("ok", true); });
             exit = 0;
@@ -111,7 +112,9 @@ internal static partial class Checks
     private static async Task RunCase(MainWindow window)
     {
         if (Name == "credentials") { Credentials(); return; }
+        if (Name == "no-runtime") { await NoRuntime(window); return; }
         using var server = new LocalServer { PageKind = Environment.GetEnvironmentVariable("NOREN_SWITCH_PAGES") == "late" ? "late" : "plain" };
+        if (Name == "sidebar") server.AutoMarkRead = false;
         window.Connection.UrlText = server.Origin.AbsoluteUri;
         await window.Connection.Connect("local-check-token");
         await Until(() => window.Reader is not null);
@@ -121,6 +124,7 @@ internal static partial class Checks
         {
             case "switch": await Switch(reader); break;
             case "keys": await Keys(reader, window, server); break;
+            case "sidebar": await Sidebar(reader, window, server); break;
             case "inputs": await Inputs(reader, server); break;
             case "responses": await Responses(reader, server); break;
             case "login-set":
@@ -135,6 +139,39 @@ internal static partial class Checks
                 break;
             default: throw new InvalidOperationException("Unknown check");
         }
+    }
+    private static async Task NoRuntime(MainWindow window)
+    {
+        const string variable = "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER";
+        var previous = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, Path.Combine(Path.GetTempPath(), "Noren-missing-" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            using var server = new LocalServer();
+            window.Connection.UrlText = server.Origin.AbsoluteUri;
+            await window.Connection.Connect("local-check-token");
+            var reader = window.Reader ?? throw new InvalidOperationException("Reader is missing");
+            ArticleBrowser? ahead = null;
+            var next = reader.Model.Items.First(article => article.Id == 2).Url;
+            switching = page => { if (page.RequestedUrl == next) ahead = page; };
+            bool HasBand(Microsoft.UI.Xaml.DependencyObject element)
+            {
+                if (element is Microsoft.UI.Xaml.Controls.TextBlock { Text: "WebView2 Runtime が見つかりません", Visibility: Visibility.Visible }) return true;
+                for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(element); i++)
+                    if (HasBand(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(element, i))) return true;
+                return false;
+            }
+            await reader.Model.SelectArticle(1);
+            await Until(() => reader.Pages.ShownId == 1 && !reader.Stage.Covered && HasBand(reader));
+            Assert(reader.Pages.Shown is ArticleBrowser { Error: "WebView2 Runtime が見つかりません", IsShowingArticle: false }, "no-runtime-cold-error");
+            await Until(() => ahead is { IsLoading: false, Error: not null });
+            await reader.Model.SelectArticle(2);
+            await Until(() => reader.Pages.ShownId == 2 && !reader.Stage.Covered && HasBand(reader));
+            Assert(ReferenceEquals(ahead, reader.Pages.Shown), "no-runtime-ahead-placed");
+            await Task.Delay(1200);
+            Assert(server.Reads.IsEmpty && reader.Model.Items.All(article => !article.IsRead), "no-runtime-never-read");
+        }
+        finally { switching = null; Environment.SetEnvironmentVariable(variable, previous); }
     }
     private static async Task Switch(ReaderView reader)
     {

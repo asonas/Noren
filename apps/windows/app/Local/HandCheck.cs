@@ -1,6 +1,9 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Noren.Core;
 using Windows.Graphics;
 
 namespace Noren.Local;
@@ -9,17 +12,30 @@ internal sealed class HandCheck
 {
     private static HandCheck? active;
     private readonly TextBlock band = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
-    private readonly int[] next = new int[2], previous = new int[2];
+    private readonly int[] next = new int[3], previous = new int[3];
+    private ReaderView? reader;
     private bool started, updated, converted, composing, movedInInput, pendingInputCommand;
     private string? warning;
     private readonly List<string> compositionEvents = [];
     private HandCheck() => Refresh();
     private bool PageDone => next[0] >= 1;
     private bool ListDone => next[1] >= 1 && previous[1] >= 1;
-    private bool Complete => converted && PageDone && ListDone && !movedInInput;
+    private bool SidebarDone => next[2] >= 1;
+    private bool Complete => converted && PageDone && ListDone && SidebarDone && !movedInInput;
+    private bool SidebarFocused()
+    {
+        if (reader is null) return false;
+        var focused = FocusManager.GetFocusedElement(reader.XamlRoot) as DependencyObject;
+        while (focused is not null)
+        {
+            if (ReferenceEquals(focused, reader.Sidebar)) return true;
+            focused = VisualTreeHelper.GetParent(focused);
+        }
+        return false;
+    }
     private void Refresh()
     {
-        band.Text = $"1 変換{(converted ? " 済み" : "")}　2 ページで j{(PageDone ? " 済み" : "")}　3 一覧で j k{(ListDone ? " 済み" : "")}";
+        band.Text = $"1 変換{(converted ? " 済み" : "")}　2 ページで j{(PageDone ? " 済み" : "")}　3 一覧で j k{(ListDone ? " 済み" : "")}　4 左の列で j{(SidebarDone ? " 済み" : "")}";
         if (movedInInput) band.Text += "　1 で記事が動きました";
         else if (Complete) band.Text += "　全部済みました。窓を閉じてください";
         if (warning is not null) band.Text += "　" + warning;
@@ -27,10 +43,11 @@ internal sealed class HandCheck
     internal static void Key(bool page, bool processKey, int key, bool command, bool editing)
     {
         if (active is not { } check) return;
+        int source = check.SidebarFocused() ? 2 : page ? 0 : 1;
         Checks.Log(writer =>
         {
             writer.WriteString("event", "hand_key");
-            writer.WriteString("source", page ? "page" : "list");
+            writer.WriteString("source", source == 2 ? "sidebar" : source == 0 ? "page" : "list");
             writer.WriteBoolean("process_key", processKey);
             writer.WriteString("key", ((char)key).ToString().ToLowerInvariant());
             writer.WriteBoolean("command", command);
@@ -43,7 +60,6 @@ internal sealed class HandCheck
         else
         {
             check.warning = null;
-            int source = page ? 0 : 1;
             if (key == 0x4a) check.next[source]++;
             else check.previous[source]++;
         }
@@ -81,7 +97,8 @@ internal sealed class HandCheck
         var check = new HandCheck();
         active = check;
         var closed = new TaskCompletionSource();
-        var deadline = Task.Delay(rehearsal ? TimeSpan.FromSeconds(29) : TimeSpan.FromMinutes(10));
+        // Leave one second for displaying the final rehearsal band.
+        var deadline = Task.Delay(rehearsal ? TimeSpan.FromSeconds(28) : TimeSpan.FromMinutes(10));
         using var stop = new CancellationTokenSource();
         void OnClosed(object sender, WindowEventArgs args) => closed.TrySetResult();
         window.Closed += OnClosed;
@@ -94,7 +111,7 @@ internal sealed class HandCheck
         {
             double scale = Native.GetDpiForWindow(window.Hwnd) / 96.0;
             var area = DisplayArea.GetFromWindowId(window.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-            int width = (int)(1000 * scale), height = (int)(700 * scale);
+            int width = Math.Min((int)(1280 * scale), area.Width), height = Math.Min((int)(844 * scale), area.Height);
             window.AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2,
                 area.Y + (area.Height - height) / 2, width, height));
             if (rehearsal)
@@ -113,13 +130,17 @@ internal sealed class HandCheck
             }
             await connecting;
             if (window.Reader is not { } reader) return check.Complete;
+            check.reader = reader;
             int? selected = reader.Model.SelectedId;
+            var scope = reader.Model.Scope;
             reader.Model.Changed += (_, _) =>
             {
                 if (!ReferenceEquals(active, check)) return;
+                if (scope != reader.Model.Scope || reader.Model.IsLoading) check.pendingInputCommand = false;
+                scope = reader.Model.Scope;
                 if (selected != reader.Model.SelectedId)
                 {
-                    if (check.pendingInputCommand) check.InputMoved();
+                    if (check.pendingInputCommand && selected is not null && reader.Model.SelectedId is not null) check.InputMoved();
                     check.pendingInputCommand = false;
                     selected = reader.Model.SelectedId;
                 }
@@ -191,6 +212,16 @@ internal sealed class HandCheck
         reader.FocusSelection();
         Post(0x4b, "hand-list-ime-k-posted");
         await Wait(() => ListDone && reader.Model.SelectedId == 2 && reader.Pages.ShownId == 2);
+        reader.Sidebar.SelectedItem = reader.Sidebar.Items.Cast<SidebarRow>().First(row => row.Scope == ItemScope.All && !row.Heading);
+        await Wait(() => reader.Model.Scope == ItemScope.All && !reader.Model.IsLoading && reader.Model.Items.Count > 0);
+        Checks.Assert(reader.Model.SelectedId is null && !movedInInput, "hand-sidebar-scope-clears-selection");
+        reader.Sidebar.UpdateLayout();
+        await Wait(() => reader.Sidebar.Focus(FocusState.Programmatic) && SidebarFocused());
+        Checks.Assert(SidebarFocused(), "hand-sidebar-focus");
+        int first = reader.Model.Items[0].Id;
+        Post(0x4a, "hand-sidebar-ime-j-posted");
+        await Wait(() => SidebarDone && reader.Model.SelectedId == first && reader.Pages.ShownId == first);
+        Checks.Assert(next[2] == 1 && !movedInInput, "hand-sidebar-ime-j-first-article");
         Checks.Assert(Complete, "hand-complete");
     }
 }

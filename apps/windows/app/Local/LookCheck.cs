@@ -6,7 +6,7 @@ namespace Noren.Local
 {
     internal static partial class Checks
     {
-        private static async Task Scene(MainWindow window, string name, int delay = 2500)
+        private static async Task Scene(MainWindow window, string name, int delay = 1000)
         {
             // Let layout and painting finish before inviting the external capture.
             window.Content.UpdateLayout();
@@ -15,69 +15,99 @@ namespace Noren.Local
                 var frame = new TaskCompletionSource<bool>();
                 EventHandler<object> rendered = (_, _) => frame.TrySetResult(true);
                 CompositionTarget.Rendering += rendered;
-                try { await frame.Task.WaitAsync(TimeSpan.FromMilliseconds(delay == 800 ? 50 : 500)); }
+                try { await frame.Task.WaitAsync(TimeSpan.FromMilliseconds(50)); }
                 catch (TimeoutException) { }
                 finally { CompositionTarget.Rendering -= rendered; }
             }
             Native.SetWindowPos(window.Hwnd, new nint(1), 0, 0, 0, 0, 0x13);
             Log(writer => { writer.WriteString("event", "scene"); writer.WriteString("name", name); });
-            await Task.Delay(delay);
+            await Task.Delay(Math.Min(delay, 1200));
         }
-
         private static async Task Look(MainWindow window)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             await Until(() => window.Content.XamlRoot is not null);
-            window.LookTheme(ElementTheme.Light);
-            Assert(window.Connection.UrlText == "", "look-empty-url");
-            await Scene(window, "connect");
-
-            // Reserve an unused port, then close it so connection refusal is immediate.
-            using (var unavailable = new LocalServer()) window.Connection.UrlText = unavailable.Origin.AbsoluteUri;
-            await window.Connection.Connect("local-check-token");
-            await Until(() => !window.Connection.IsConnecting && window.Connection.Message is not null);
-            Assert(window.Reader is null, "look-connect-error");
-            await Scene(window, "connect-error");
-
-            using var server = new LocalServer();
-            window.Connection.UrlText = server.Origin.AbsoluteUri;
-            await window.Connection.Connect("local-check-token");
-            await Until(() => window.Reader is { Model.IsLoading: false });
-            var reader = window.Reader!;
-            Assert(reader.Model.SelectedId is null && reader.Model.Items.Count > 0, "look-empty");
-            await Scene(window, "empty");
-
-            for (int id = 1; id <= 2; id++)
+            using var server = new LocalServer { Design = true };
+            foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
             {
-                await reader.Model.SelectArticle(id);
-                reader.Model.ToggleRead();
-                await Until(() => server.Reads.Contains(id));
+                string prefix = theme == ElementTheme.Light ? "light-" : "dark-";
+                Task Show(string name) => Scene(window, prefix + name);
+                window.LookTheme(theme);
+                window.Connection.Forget();
+                window.Connection.UrlText = server.Origin.AbsoluteUri;
+                await window.Connection.Connect("local-check-token");
+                await Until(() => window.Reader is { Model.IsLoading: false });
+                var reader = window.Reader!;
+                await reader.Model.Select(ItemScope.Unread);
+                await reader.Model.SelectArticle(1);
+                await Until(() => reader.Pages.ShownId == 1 && reader.Pages.Shown?.IsLoading == false && !reader.Stage.Covered);
+                await Show("reader");
+                reader.Sidebar.ScrollIntoView(reader.Sidebar.Items.Last());
+                await Show("sidebar-end");
+                reader.Sidebar.ScrollIntoView(reader.Sidebar.Items.First());
+                reader.ToggleSidebar();
+                await Show("sidebar-hidden");
+                reader.ToggleSidebar();
+                await reader.Model.Select(ItemScope.Bookmarked);
+                await reader.Model.Select(ItemScope.Unread);
+                reader.FocusSidebar(); // As after a click there. Otherwise the first button takes the focus.
+                await Show("unselected");
+                reader.ManualPages = true;
+                var opening = reader.Pages.Show(new ArticleTarget(1, server.Url("/slow/1")), []);
+                await Until(() => reader.Pages.Current?.IsLoading == true);
+                await Show("opening");
+                await opening;
+                reader.ManualPages = false;
+                server.NoUrl = true;
+                await reader.Model.Reload();
+                await reader.Model.SelectArticle(2);
+                await Show("no-url");
+                server.NoUrl = false;
+                server.ItemsDelay = 1200;
+                var loading = reader.Model.Reload();
+                await Show("loading");
+                await loading;
+                server.ItemsDelay = 0;
+                server.RejectItems = true;
+                await reader.Model.Reload();
+                Assert(reader.Model.LastError is { } error && Messages.Connection(error) == "konpeito につながりません", "look-list-connection-error");
+                await Show("list-error");
+                server.RejectItems = false;
+                await reader.Model.Select(ItemScope.Bookmarked);
+                await Show("list-empty");
+                window.Connection.Forget();
+                await Show("connection-empty");
+                window.Connection.UrlText = server.Origin.AbsoluteUri;
+                await window.Connection.Connect("local-check-token");
+                window.OpenConnection();
+                await Show("connection-saved");
+                server.BootstrapDelay = 1200;
+                var previousReader = window.Reader;
+                var connecting = window.Connection.Connect("");
+                await Show("connecting");
+                await connecting;
+                await Until(() => window.Reader is { Model.IsLoading: false } current && !ReferenceEquals(current, previousReader));
+                server.BootstrapDelay = 0;
+                window.OpenConnection();
+                server.RejectBootstrap = true;
+                await window.Connection.Connect("");
+                Assert(window.Connection.HasSavedToken && window.Connection.Message == "konpeito につながりません", "look-saved-connection-error");
+                await Show("connection-error");
+                server.RejectBootstrap = false;
+                await window.Connection.Connect("");
+                window.OpenConnection();
+                var dialog = window.LookConnection.ForgetDialog();
+                MainWindow.DialogCount++;
+                try
+                {
+                    var shown = dialog.ShowAsync();
+                    await Show("connection-confirm");
+                    dialog.Hide();
+                    await shown;
+                }
+                finally { MainWindow.DialogCount--; }
             }
-            await reader.Model.SelectArticle(3);
-            await Until(() => reader.Pages.ShownId == 3 && reader.Pages.Shown?.IsLoading == false && !reader.Stage.Covered);
-            Assert(reader.Model.Items.Take(2).All(article => article.IsRead), "look-read-one-two");
-            await Scene(window, "article");
-
-            reader.ManualPages = true;
-            var slow = reader.Pages.Show(new ArticleTarget(3, server.Url("/slow/3")), []);
-            await Until(() => reader.Stage.Covered && reader.Pages.Current?.IsLoading == true);
-            await Scene(window, "cover", 800);
-            await slow;
-            await Until(() => reader.Pages.Shown?.IsLoading == false && !reader.Stage.Covered);
-
-            server.RejectReads = true;
-            reader.Model.ToggleRead();
-            await Until(() => reader.Model.WriteError is not null);
-            Assert(reader.Model.WriteError!.StatusCode == 500, "look-write-error");
-            await Scene(window, "write-error");
-
-            window.OpenConnection();
-            Assert(window.Connection.HasSavedToken && !window.ReaderVisible, "look-saved");
-            await Scene(window, "connect-saved");
-            window.CloseLookConnection();
-            window.LookTheme(ElementTheme.Dark);
-            await Scene(window, "dark");
-            window.OpenConnection();
-            await Scene(window, "dark-connect");
+            Assert(clock.Elapsed < TimeSpan.FromSeconds(50), "look-duration");
         }
     }
 }
@@ -87,6 +117,7 @@ namespace Noren
     public sealed partial class MainWindow
     {
         internal void LookTheme(ElementTheme theme) => Root.RequestedTheme = theme;
+        internal ConnectionView LookConnection => connectionView ?? throw new InvalidOperationException("Connection view is missing");
         internal void CloseLookConnection() { connectionOpen = false; Update(); }
     }
 }

@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace Noren.Local;
 
-internal sealed class LocalServer : IDisposable
+internal sealed partial class LocalServer : IDisposable
 {
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource stop = new();
@@ -64,7 +64,25 @@ internal sealed class LocalServer : IDisposable
             int status = 200;
             string type = "text/html; charset=utf-8";
             var path = uri.AbsolutePath;
-            if (path == "/browser-download")
+            if (path.StartsWith("/icons/", StringComparison.Ordinal)) IconRequests.Enqueue(path);
+            if (path == "/icons/1.svg")
+            {
+                type = "image/svg+xml";
+                output = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><rect width='32' height='32' rx='6' fill='#356c80'/><circle cx='16' cy='16' r='8' fill='white'/></svg>"u8.ToArray();
+            }
+            else if (path == "/icons/2.png")
+            {
+                type = "image/png";
+                output = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Noren.png"), stop.Token);
+            }
+            else if (path == "/icons/missing") { status = 404; output = []; }
+            else if (Design && path is "/kyoto.jpg" or "/ume.svg")
+            {
+                type = path.EndsWith(".jpg", StringComparison.Ordinal) ? "image/jpeg" : "image/svg+xml";
+                output = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Local", path[1..]), stop.Token);
+            }
+            else if (Design && path == "/design/1") output = Encoding.UTF8.GetBytes(Kyoto);
+            else if (path == "/browser-download")
             {
                 output = "noren browser check attachment"u8.ToArray();
                 await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=noren-browser-check-{Guid.NewGuid():N}.txt\r\nContent-Length: {output.Length}\r\nConnection: close\r\n\r\n"), stop.Token);
@@ -109,56 +127,28 @@ internal sealed class LocalServer : IDisposable
             else if (path == "/api/v1/bootstrap")
             {
                 type = "application/json";
-                output = Json(writer =>
-                {
-                    writer.WriteStartObject();
-                    writer.WriteNumber("unread_count", 65);
-                    writer.WriteStartObject("settings");
-                    writer.WriteString("default_sort", "desc");
-                    writer.WriteBoolean("auto_mark_read", true);
-                    writer.WriteEndObject();
-                    writer.WriteStartArray("feeds");
-                    writer.WriteStartObject();
-                    writer.WriteNumber("id", 1);
-                    writer.WriteString("title", "雨粒の手帖");
-                    writer.WriteString("custom_title", "");
-                    writer.WriteNumber("unread_count", 65);
-                    writer.WriteEndObject();
-                    writer.WriteEndArray();
-                    writer.WriteEndObject();
-                });
+                if (BootstrapDelay > 0) await Task.Delay(BootstrapDelay, stop.Token);
+                if (RejectBootstrap) return;
+                output = Json(WriteBootstrap);
             }
-            else if (path == "/api/v1/items")
+            else if (path is "/api/v1/items" or "/api/v1/recommendations")
             {
                 type = "application/json";
-                int.TryParse(Query(uri, "cursor"), out int offset);
-                output = Json(writer =>
-                {
-                    writer.WriteStartObject();
-                    writer.WriteStartArray("items");
-                    for (int index = offset; index < Math.Min(65, offset + 50); index++)
-                    {
-                        int id = index + 1;
-                        writer.WriteStartObject();
-                        writer.WriteNumber("id", id);
-                        writer.WriteNumber("feed_id", 1);
-                        writer.WriteString("title", $"いつもの景色を、ゆっくり読む {id}");
-                        writer.WriteNumber("published_at", 1798588800 - index * 3600);
-                        writer.WriteBoolean("is_read", false);
-                        writer.WriteString("url", Url($"/{PageKind}/{id}").AbsoluteUri);
-                        writer.WriteEndObject();
-                    }
-                    writer.WriteEndArray();
-                    if (offset + 50 < 65) writer.WriteString("next_cursor", (offset + 50).ToString());
-                    else writer.WriteNull("next_cursor");
-                    writer.WriteEndObject();
-                });
+                Requests.Enqueue(uri.PathAndQuery);
+                if (ItemsDelay > 0) await Task.Delay(ItemsDelay, stop.Token);
+                if (RejectItems) return;
+                output = Json(writer => WriteItems(writer, uri));
             }
             else if (path == "/api/v1/items/read")
             {
                 using var json = JsonDocument.Parse(new string(body));
                 if (RejectReads) status = 500;
-                else foreach (var id in json.RootElement.GetProperty("ids").EnumerateArray()) Reads.Enqueue(id.GetInt32());
+                else foreach (var id in json.RootElement.GetProperty("ids").EnumerateArray())
+                {
+                    int value = id.GetInt32();
+                    Reads.Enqueue(value);
+                    read[value] = json.RootElement.GetProperty("read").GetBoolean();
+                }
                 type = "application/json";
                 output = "{}"u8.ToArray();
             }
@@ -178,8 +168,8 @@ internal sealed class LocalServer : IDisposable
                 var content = new StringBuilder("<h1>雨粒の手帖</h1><h2>いつもの景色を、ゆっくり読む</h2><input id=target>");
                 if (PageKind == "hand")
                 {
-                    head += "<style>body{font:18px/1.8 sans-serif;margin:1.5rem auto}input{display:block;margin:1.5rem auto 2rem;width:85%}</style>";
-                    content = new StringBuilder("<p>1. 下の欄を押し、日本語入力を入れて『じかん』と打ち、変換する。候補の窓が文字のすぐ下に出るかを見て、確定する</p><input id=target aria-label=日本語入力の確認 autocomplete=off><p>2. 日本語入力を入れたまま、この文を 1 回押し、j を押す</p><p>3. 左の一覧の記事を 1 つ押し、j、k と押す</p><script src=/hand.js></script>");
+                    head += "<style>body{font:18px/1.8 sans-serif;margin:1rem auto;padding:0 1rem}p{margin:.75rem 0}input{display:block;box-sizing:border-box;margin:1rem auto;width:90%}</style>";
+                    content = new StringBuilder("<p>1. 下の欄を押し、日本語入力を入れて『じかん』と打ち、変換する。候補の窓が文字のすぐ下に出るかを見て、確定する</p><input id=target aria-label=日本語入力の確認 autocomplete=off><p>2. 日本語入力を入れたまま、この文を 1 回押し、j を押す</p><p>3. 日本語入力を入れたまま、真ん中の一覧の記事を 1 つ押し、j、k と押す</p><p>4. 日本語入力を入れたまま、左の列の「すべての記事」を押し、j を押す</p><script src=/hand.js></script>");
                 }
                 for (int paragraph = 1; paragraph <= 24; paragraph++) content.Append($"<p>朝の光が机の上に届くころ、いつもの景色にも少し違った表情が見えてきます。今日は急がず、足もとの小さな変化を記しておくことにしました。{paragraph} 枚目の手帖を開き、窓から入る風の音に耳を澄ませます。</p>");
                 content.Append("</html>");
