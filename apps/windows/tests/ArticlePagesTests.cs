@@ -61,6 +61,7 @@ internal sealed class FakeStage : IPageStage
     public List<IArticlePage> Placed { get; } = [];
     public bool Covered { get; private set; }
     public TaskCompletionSource? PendingRaise;
+    public TaskCompletionSource? PendingCover;
     public bool ThrowCreate { get; set; }
     public bool ThrowPlace { get; set; }
     public bool ThrowRaise { get; set; }
@@ -82,14 +83,102 @@ internal sealed class FakeStage : IPageStage
         if (PendingRaise is { } pending) await pending.Task;
         Log.Add("raise end");
     }
-    public void Cover(bool visible)
-    { Covered = visible; Log.Add(visible ? "cover" : "uncover"); if (ThrowCover) throw new InvalidOperationException(); }
+    public async Task Cover(bool visible)
+    {
+        Covered = visible; Log.Add(visible ? "cover" : "uncover");
+        if (ThrowCover) throw new InvalidOperationException();
+        if (visible && PendingCover is { } pending) await pending.Task;
+    }
 }
 
 [TestClass]
 public sealed class ArticlePagesTests
 {
     private static ArticleTarget Target(int id) => new(id, new Uri($"https://example.invalid/{id}"));
+    [TestMethod]
+    public void PreviousDeadlineWaitsForCoverPresentation()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay);
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        stage.PendingCover = new();
+        _ = pages.Show(Target(2), []); clock.Advance(500);
+        Assert.IsNull(pages.Shown); Assert.IsTrue(stage.Covered);
+        Assert.AreEqual(0, stage.Pages[0].Closes);
+        stage.PendingCover.SetResult(); pump.Drain();
+        Assert.AreEqual(1, stage.Pages[0].Closes);
+        pages.Close(); Assert.IsTrue(stage.Pages.All(page => page.Closes == 1));
+    }
+    [TestMethod]
+    public void NextPageCanRaiseWhilePreviousWaitsForCover()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay);
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        stage.PendingCover = new();
+        _ = pages.Show(Target(2), []); clock.Advance(500);
+        stage.PendingRaise = new(); stage.Pages[1].Change();
+        Assert.IsTrue(stage.Covered); Assert.AreEqual(0, stage.Pages[0].Closes);
+        stage.PendingRaise.SetResult(); pump.Drain();
+        Assert.AreSame(stage.Pages[1], pages.Shown); Assert.IsFalse(stage.Covered);
+        Assert.AreEqual(0, stage.Pages[0].Closes);
+        Assert.IsTrue(stage.Log.LastIndexOf("uncover") > stage.Log.LastIndexOf("raise end"));
+        stage.PendingCover.SetResult(); pump.Drain();
+        Assert.AreEqual(1, stage.Pages[0].Closes); Assert.IsFalse(stage.Covered);
+        pages.Close(); Assert.IsTrue(stage.Pages.All(page => page.Closes == 1));
+    }
+    [TestMethod]
+    public void CloseReleasesRetiringPagesBeforeCoverCompletes()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay);
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        stage.PendingCover = new();
+        _ = pages.Show(Target(2), []); clock.Advance(500);
+        pages.Close(); Assert.IsTrue(stage.Pages.All(page => page.Closes == 1));
+        stage.PendingCover.SetResult(); pump.Drain();
+        Assert.IsTrue(stage.Pages.All(page => page.Closes == 1)); Assert.IsFalse(stage.Covered);
+    }
+    [TestMethod]
+    public void NullSelectionKeepsCoverAndWaitsBeforeClosingPrevious()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay);
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        stage.PendingCover = new();
+        var clearing = pages.Show(null, []);
+        Assert.IsNull(pages.Shown); Assert.IsNull(pages.Current); Assert.IsTrue(stage.Covered);
+        Assert.IsFalse(clearing.IsCompleted); Assert.AreEqual(0, stage.Pages[0].Closes);
+        stage.PendingCover.SetResult(); pump.Complete(clearing);
+        Assert.AreEqual(1, stage.Pages[0].Closes); Assert.IsTrue(stage.Covered);
+        pages.Close(); Assert.AreEqual(1, stage.Pages[0].Closes);
+    }
+    [TestMethod]
+    public void FailedCoverStillReleasesRetiringPageOnce()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay);
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        stage.PendingCover = new();
+        _ = pages.Show(Target(2), []); clock.Advance(500);
+        stage.PendingCover.SetException(new InvalidOperationException()); pump.Drain();
+        Assert.AreEqual(1, stage.Pages[0].Closes);
+        pages.Close(); Assert.IsTrue(stage.Pages.All(page => page.Closes == 1));
+    }
+    [TestMethod]
+    public void FailedPromotionWaitsForCoverBeforeClosingShownPage()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay);
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        stage.PendingCover = new(); stage.ThrowRaise = true;
+        _ = pages.Show(Target(2), []); clock.Advance(200); stage.Pages[1].Change();
+        Assert.IsNull(pages.Shown); Assert.IsNull(pages.Current); Assert.IsTrue(stage.Covered);
+        Assert.AreEqual(0, stage.Pages[0].Closes); Assert.AreEqual(1, stage.Pages[1].Closes);
+        stage.PendingCover.SetResult(); pump.Drain();
+        Assert.AreEqual(1, stage.Pages[0].Closes);
+        pages.Close(); Assert.IsTrue(stage.Pages.All(page => page.Closes == 1));
+    }
     [TestMethod]
     [DataRow(100)]
     [DataRow(250)]
@@ -289,7 +378,7 @@ public sealed class ArticlePagesTests
         var pending = stage.PendingRaise!; stage.PendingRaise = null; pending.SetResult(); pump.Drain();
         Assert.AreEqual(3, pages.ShownId); Assert.AreEqual(1, stage.Pages[1].Closes);
         pump.Complete(pages.Show(null, [Target(4)])); clock.Advance(20000);
-        Assert.IsNull(pages.Shown); Assert.IsNull(pages.Current); Assert.IsFalse(stage.Covered);
+        Assert.IsNull(pages.Shown); Assert.IsNull(pages.Current); Assert.IsTrue(stage.Covered);
         Assert.IsTrue(stage.Pages.All(p => p.Closes == 1));
     }
     [TestMethod]

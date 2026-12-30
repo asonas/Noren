@@ -16,7 +16,7 @@ public interface IPageStage
     IArticlePage Create(bool ahead);
     void Place(IArticlePage page);
     Task Raise(IArticlePage page);
-    void Cover(bool visible);
+    Task Cover(bool visible);
 }
 
 // All calls and page notifications belong to the UI SynchronizationContext.
@@ -33,6 +33,7 @@ public sealed class ArticlePages
     private readonly IPageStage stage;
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
     private readonly List<Entry> ahead = [];
+    private readonly HashSet<Entry> retiring = [];
     private TaskCompletionSource? raiseBusy;
     private CancellationTokenSource selection = new(), show = new();
     private CancellationTokenSource? previousWait;
@@ -58,7 +59,7 @@ public sealed class ArticlePages
     public event Action? Changed;
     public event Action<int>? Displayed;
     private void Notify() => Changed?.Invoke();
-    private void Cover(bool visible) { try { stage.Cover(visible); } catch { } }
+    private async Task Cover(bool visible) { try { await stage.Cover(visible); } catch { } }
     private static bool Read(Func<bool> value) { try { return value(); } catch { return false; } }
     private static void Cancel(CancellationTokenSource? source) => source?.Cancel();
     private static async Task Wait(Task work, CancellationToken token)
@@ -73,7 +74,19 @@ public sealed class ArticlePages
     public Task Show(ArticleTarget? target, IReadOnlyList<ArticleTarget> next)
     {
         Cancel(show); show = new();
-        if (target is null) { Close(); return Task.CompletedTask; }
+        if (target is null)
+        {
+            Cancel(selection); selection = new();
+            Cancel(previousWait); previousWait = null; previousExpired = false;
+            this.target = null;
+            var old = shown; shown = null;
+            var covered = Retire(old);
+            if (current != old) Release(current);
+            foreach (var entry in ahead) Release(entry);
+            ahead.Clear(); current = null;
+            Notify();
+            return covered;
+        }
         var wanted = next.Where(t => t != target).Distinct().Take(AheadCount).ToArray();
         foreach (var entry in ahead.ToArray())
             if (entry.Target != target && !wanted.Contains(entry.Target)) { ahead.Remove(entry); Release(entry); }
@@ -94,7 +107,7 @@ public sealed class ArticlePages
                 Notify();
                 return Prefetch(opening, wanted, show.Token);
             }
-            if (shown is null) Cover(true);
+            if (shown is null) _ = Cover(true);
             var cached = ahead.FirstOrDefault(e => e.Target == target);
             if (cached is not null) ahead.Remove(cached);
             // This deadline belongs to the first departure from Shown, not to each key press.
@@ -146,7 +159,7 @@ public sealed class ArticlePages
         catch
         {
             Release(entry);
-            if (entry is not null && ReferenceEquals(shown, entry)) { shown = null; Cover(true); }
+            if (entry is not null && ReferenceEquals(shown, entry)) { shown = null; _ = Cover(true); }
             if (ReferenceEquals(current, entry)) { current = null; Notify(); }
         }
     }
@@ -190,15 +203,17 @@ public sealed class ArticlePages
             shown = entry;
             Cancel(previousWait); previousWait = null; previousExpired = false;
             if (old != entry) Release(old);
-            Cover(false); CheckDisplayed(entry); Notify();
+            _ = Cover(false); CheckDisplayed(entry); Notify();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch
         {
             if (entry == current)
             {
-                Cover(true); Release(shown); shown = null;
-                Release(entry); current = null; Notify();
+                var old = shown; shown = null;
+                _ = Retire(old);
+                if (entry != old) Release(entry);
+                current = null; Notify();
             }
         }
         finally
@@ -225,7 +240,18 @@ public sealed class ArticlePages
     }
     private void HidePrevious()
     {
-        Cover(true); var old = shown; shown = null; Release(old); Notify();
+        var old = shown; shown = null;
+        _ = Retire(old); Notify();
+    }
+    private async Task Retire(Entry? entry)
+    {
+        if (entry is not null) retiring.Add(entry);
+        try { await Cover(true); }
+        finally
+        {
+            Release(entry);
+            if (entry is not null) retiring.Remove(entry);
+        }
     }
     private void CheckDisplayed(Entry entry)
     {
@@ -284,8 +310,10 @@ public sealed class ArticlePages
         Cancel(show); Cancel(selection); Cancel(previousWait); previousWait = null; previousExpired = false;
         target = null;
         Release(current); Release(shown);
+        foreach (var entry in retiring.ToArray()) Release(entry);
+        retiring.Clear();
         foreach (var entry in ahead) Release(entry);
         ahead.Clear(); current = null; shown = null;
-        Cover(false); Notify();
+        _ = Cover(false); Notify();
     }
 }
