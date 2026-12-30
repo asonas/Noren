@@ -6,7 +6,7 @@
                  Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="{x:Bind DotOpacity, Mode=OneWay}" />
         <StackPanel Grid.Column="1" Spacing="4">
           <TextBlock Text="{x:Bind Title, Mode=OneWay}" Opacity="{x:Bind TitleOpacity, Mode=OneWay}"
-                     FontSize="13" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                     FontSize="14" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
           <TextBlock Text="{x:Bind Feed, Mode=OneWay}" FontSize="12"
                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
           <TextBlock Text="{x:Bind Date, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

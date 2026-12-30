@@ -5,6 +5,7 @@ namespace Noren;
 
 public sealed partial class ArticleRow : INotifyPropertyChanged
 {
+    private static readonly Windows.Globalization.DateTimeFormatting.DateTimeFormatter dateFormat = new("year month day", new[] { "ja-JP" });
     internal Article Article { get; private set; }
     public string Title => Article.Title;
     public string Feed { get; private set; } = "";
@@ -30,7 +31,7 @@ public sealed partial class ArticleRow : INotifyPropertyChanged
     }
     private void UpdateDate()
     {
-        try { Date = DateTimeOffset.FromUnixTimeSeconds((long)Article.PublishedAt).ToLocalTime().ToString("d"); }
+        try { Date = dateFormat.Format(DateTimeOffset.FromUnixTimeSeconds((long)Article.PublishedAt).ToLocalTime()); }
         catch (ArgumentOutOfRangeException) { Date = ""; }
     }
 }

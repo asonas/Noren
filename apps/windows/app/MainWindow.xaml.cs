@@ -14,11 +14,12 @@ public sealed partial class MainWindow : Window
     private readonly KeyHook hook;
     private ConnectionView? connectionView;
     private bool connectionOpen;
+    private bool wasConnecting;
     internal ReaderView? Reader { get; private set; }
     internal nint Hwnd { get; }
     internal static int DialogCount;
     internal bool HasDialog => DialogCount != 0;
-    internal bool ReaderVisible => Reader is not null && !connectionOpen;
+    internal bool ReaderVisible => Reader is not null && !connectionOpen && !connection.IsConnecting;
     internal bool ReaderIsKey => ReaderVisible && (Native.GetForegroundWindow() == Hwnd || hook.AssumeForeground);
     internal bool PageHasNativeFocus => Native.IsChild(Hwnd, Native.GetFocus()) &&
         (Native.Class(Native.GetFocus()).StartsWith("Chrome", StringComparison.Ordinal) || Native.Class(Native.GetFocus()).Contains("WebView", StringComparison.Ordinal));
@@ -39,14 +40,18 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Title = AppPaths.Name;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Noren.ico"));
         Hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         double scale = Native.GetDpiForWindow(Hwnd) / 96.0;
-        AppWindow.Resize(new SizeInt32((int)(1100 * scale), (int)(760 * scale)));
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        int width = Math.Min((int)(1280 * scale), area.Width);
+        int height = Math.Min((int)(844 * scale), area.Height);
+        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth = (int)(700 * scale);
-            presenter.PreferredMinimumHeight = (int)(480 * scale);
+            presenter.PreferredMinimumWidth = Math.Min((int)(900 * scale), area.Width);
+            presenter.PreferredMinimumHeight = Math.Min((int)(560 * scale), area.Height);
         }
 #if NOREN_LOCAL
         connection = new Connection(new Local.MemoryTokens(), new Local.MemorySetting(),
@@ -77,10 +82,16 @@ public sealed partial class MainWindow : Window
     }
     private void Update()
     {
+        if (connection.IsConnecting && !wasConnecting) connectionOpen = true;
+        wasConnecting = connection.IsConnecting;
         if (connection.Model is { } model && (Reader is null || !ReferenceEquals(Reader.Model, model)))
         {
             if (Reader is { } old) { old.Close(); Root.Children.Remove(old); }
             Reader = new ReaderView(model, this);
+            Reader.Loaded += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ReaderVisible) Reader?.FocusSidebar();
+            });
             connectionOpen = false;
         }
         if (connection.Model is null && Reader is not null)
@@ -90,7 +101,7 @@ public sealed partial class MainWindow : Window
             Reader = null;
             connectionOpen = false;
         }
-        if (Reader is not null && !connectionOpen)
+        if (Reader is not null && !connectionOpen && !connection.IsConnecting)
         {
             if (!Root.Children.Contains(Reader)) Root.Children.Insert(0, Reader);
             Reader.Visibility = Visibility.Visible;
@@ -101,10 +112,14 @@ public sealed partial class MainWindow : Window
             connectionView ??= new ConnectionView(connection, () =>
             {
                 connectionOpen = false; Update();
-                DispatcherQueue.TryEnqueue(() => Reader?.FocusSelection());
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    Reader?.FocusSidebar();
+                    Reader?.FocusSelection();
+                });
             });
             if (Reader is not null) Reader.Visibility = Visibility.Collapsed;
-            connectionView.CanClose = Reader is not null;
+            connectionView.CanClose = Reader is not null && !connection.IsConnecting;
             connectionView.Refresh();
             if (!Root.Children.Contains(connectionView)) Root.Children.Add(connectionView);
             connectionView.Visibility = Visibility.Visible;

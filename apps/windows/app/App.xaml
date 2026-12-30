@@ -3,8 +3,26 @@
     <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
     <local:ArticleTemplates />
   </ResourceDictionary.MergedDictionaries>
+    <Style x:Key="ReaderDivider" TargetType="Border">
+      <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <Style x:Key="ReaderBand" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <Style x:Key="FeedIconSurface" TargetType="Border">
+      <Setter Property="Background" Value="{ThemeResource ControlAltFillColorQuarternaryBrush}" />
+    </Style>
+    <Style x:Key="ArticleListSurface" TargetType="Grid">
+      <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
+    </Style>
+    <Style x:Key="ReaderIconButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
     <Style x:Key="SecondaryText" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style x:Key="SidebarCount" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+      <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     </Style>
     <Style x:Key="ConnectionSurface" TargetType="Grid">
       <Setter Property="Background" Value="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
@@ -13,7 +31,7 @@
       <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
     </Style>
     <Style x:Key="HintCover" TargetType="Border">
-      <Setter Property="Background" Value="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+      <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
     </Style>
 
   </ResourceDictionary></Application.Resources>
