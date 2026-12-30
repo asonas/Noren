@@ -17,6 +17,7 @@
     <SelfContained>true</SelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Noren.ico</ApplicationIcon>
     <SatelliteResourceLanguages>ja;en</SatelliteResourceLanguages>
     <PublishReadyToRun>true</PublishReadyToRun>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
@@ -31,6 +32,11 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <ProjectReference Include="../core/Noren.Core.csproj" />
     <Content Include="Scripts/*.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- As Content, the application icon would be listed twice in the resource index. -->
+    <Content Remove="Assets/**" />
+    <None Remove="Assets/**" />
+    <None Include="Assets/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../../design/assets/kyoto.jpg;../../../design/assets/ume.svg" Link="Local/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(NorenLocal)' == 'true'" />
     <Compile Remove="Local/**/*.cs" Condition="'$(NorenLocal)' != 'true'" />
     <Content Include="Local/hand.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(NorenLocal)' == 'true'" />
   </ItemGroup>
