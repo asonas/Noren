@@ -1,0 +1,16 @@
+<ResourceDictionary x:Class="Noren.ArticleTemplates" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Noren">
+    <DataTemplate x:Key="ArticleTemplate" x:DataType="local:ArticleRow">
+      <Grid Padding="4,8" ColumnSpacing="6">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,0,0"
+                 Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="{x:Bind DotOpacity, Mode=OneWay}" />
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="{x:Bind Title, Mode=OneWay}" Opacity="{x:Bind TitleOpacity, Mode=OneWay}"
+                     FontSize="13" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{x:Bind Feed, Mode=OneWay}" FontSize="12"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{x:Bind Date, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+</ResourceDictionary>

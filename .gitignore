@@ -10,3 +10,4 @@ build/
 .worktrees/
 apps/windows/**/bin/
 apps/windows/**/obj/
+apps/windows/out/
