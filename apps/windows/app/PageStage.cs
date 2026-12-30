@@ -117,6 +117,8 @@ internal sealed partial class PageStage : Grid, IPageStage
         progress.Visibility = Visibility.Visible;
         cover.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (changed) await RenderTwice();
+        // A drawn frame can reach the screen later than the removal of the page below, which the caller does next.
+        if (changed && visible) await Task.Delay(100);
     }
     internal void Hint(string? text)
     {
