@@ -25,23 +25,25 @@ struct ReaderKeys: NSViewRepresentable {
         func install() {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 let handled = MainActor.assumeIsolated {
-                    guard let self else { return false }
-                    let responder = self.window?.firstResponder
-                    let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
-                    let marked = ((responder as? NSTextInputClient)?.hasMarkedText() ?? false)
-                        || (NSTextInputContext.current?.client.hasMarkedText() ?? false)
-                    guard let action = readerShortcut(
-                        characters: event.characters ?? "", hasModifiers: !modifiers.isEmpty,
-                        readerIsKey: self.window != nil && self.window === NSApp.keyWindow,
-                        hasSheet: self.window?.attachedSheet != nil,
-                        nativeInput: responder is NSText || responder is NSTextView,
-                        markedText: marked, webInput: self.browser?.isEditing ?? false
-                    ) else { return false }
-                    self.perform?(action)
-                    return true
+                    self?.handle(event) ?? false
                 }
                 return handled ? nil : event
             }
+        }
+        func handle(_ event: NSEvent) -> Bool {
+            let responder = self.window?.firstResponder
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+            let marked = ((responder as? NSTextInputClient)?.hasMarkedText() ?? false)
+                || (NSTextInputContext.current?.client.hasMarkedText() ?? false)
+            guard let action = readerShortcut(
+                characters: event.characters ?? "", hasModifiers: !modifiers.isEmpty,
+                readerIsKey: self.window?.isKeyWindow == true,
+                hasSheet: self.window?.attachedSheet != nil,
+                nativeInput: responder is NSText || responder is NSTextView,
+                markedText: marked, webInput: self.browser?.isEditing ?? false
+            ) else { return false }
+            self.perform?(action)
+            return true
         }
         func uninstall() {
             if let monitor { NSEvent.removeMonitor(monitor) }
