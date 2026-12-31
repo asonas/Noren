@@ -39,10 +39,13 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(TitleStrip);
         Title = AppPaths.Name;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Noren.ico"));
         Hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+        UpdateTitleBarTheme();
+        Root.ActualThemeChanged += (_, _) => UpdateTitleBarTheme();
         double scale = Native.GetDpiForWindow(Hwnd) / 96.0;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         int width = Math.Min((int)(1280 * scale), area.Width);
@@ -80,6 +83,13 @@ public sealed partial class MainWindow : Window
             await connection.Restore();
         };
     }
+    private void UpdateTitleBarTheme()
+    {
+        AppWindow.TitleBar.PreferredTheme = Root.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
+        AppWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+    }
+    internal void UpdateTitleStrip() => TitleStrip.Margin = new Thickness(ReaderVisible ? Reader!.PageLeft : 0, 0, 0, 0);
     private void Update()
     {
         if (connection.IsConnecting && !wasConnecting) connectionOpen = true;
@@ -121,18 +131,24 @@ public sealed partial class MainWindow : Window
             if (Reader is not null) Reader.Visibility = Visibility.Collapsed;
             connectionView.CanClose = Reader is not null && !connection.IsConnecting;
             connectionView.Refresh();
+            bool opening = !Root.Children.Contains(connectionView) || connectionView.Visibility != Visibility.Visible;
             if (!Root.Children.Contains(connectionView)) Root.Children.Add(connectionView);
             connectionView.Visibility = Visibility.Visible;
+            if (opening) DispatcherQueue.TryEnqueue(() =>
+            {
+                if (connectionView is { Visibility: Visibility.Visible } view) view.FocusUrl();
+            });
         }
+        UpdateTitleStrip();
     }
     internal void OpenConnection() { connectionOpen = true; Update(); }
 #if NOREN_LOCAL
     internal Connection Connection => connection;
-    internal void AddCheckBand(UIElement band)
+    internal void AddCheckBand(FrameworkElement band)
     {
-        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.RowDefinitions.Add(new RowDefinition());
-        foreach (FrameworkElement child in Root.Children) Grid.SetRow(child, 1);
+        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(band, 1);
         Root.Children.Add(band);
     }
     internal void AssumeForeground() => hook.AssumeForeground = true;

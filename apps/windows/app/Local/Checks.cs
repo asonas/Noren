@@ -125,6 +125,7 @@ internal static partial class Checks
             case "switch": await Switch(reader); break;
             case "keys": await Keys(reader, window, server); break;
             case "sidebar": await Sidebar(reader, window, server); break;
+            case "titlebar": await TitleBar(reader, window); break;
             case "inputs": await Inputs(reader, server); break;
             case "responses": await Responses(reader, server); break;
             case "login-set":

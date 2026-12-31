@@ -2,6 +2,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Noren.Core;
 using Windows.System;
@@ -50,6 +52,7 @@ internal sealed partial class ConnectionView : Grid
             panel.Children.Add(child);
         }
         Children.Add(panel);
+        Loaded += (_, _) => FocusUrl();
         saved.Style = (Style)Application.Current.Resources["SecondaryText"];
         error.Style = (Style)Application.Current.Resources["ErrorText"];
         url.TextChanged += (_, _) => { if (!updating) connection.UrlText = url.Text; };
@@ -91,6 +94,17 @@ internal sealed partial class ConnectionView : Grid
         if (connection.IsConnecting) return;
         await connection.Connect(token.Password);
         if (connection.Model is not null && connection.Message is null) token.Password = "";
+    }
+    internal void FocusUrl()
+    {
+        if (Visibility != Visibility.Visible || XamlRoot is not { } root) return;
+        var focused = FocusManager.GetFocusedElement(root) as DependencyObject;
+        while (focused is not null)
+        {
+            if (ReferenceEquals(focused, this)) return;
+            focused = VisualTreeHelper.GetParent(focused);
+        }
+        url.Focus(FocusState.Programmatic);
     }
     internal void Refresh()
     {

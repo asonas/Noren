@@ -14,14 +14,14 @@ internal sealed class HandCheck
     private readonly TextBlock band = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
     private readonly int[] next = new int[3], previous = new int[3];
     private ReaderView? reader;
-    private bool started, updated, converted, composing, movedInInput, pendingInputCommand;
+    private bool started, updated, converted, composing, movedInInput, pendingInputCommand, moved;
     private string? warning;
     private readonly List<string> compositionEvents = [];
     private HandCheck() => Refresh();
     private bool PageDone => next[0] >= 1;
     private bool ListDone => next[1] >= 1 && previous[1] >= 1;
     private bool SidebarDone => next[2] >= 1;
-    private bool Complete => converted && PageDone && ListDone && SidebarDone && !movedInInput;
+    private bool Complete => converted && PageDone && ListDone && SidebarDone && moved && !movedInInput;
     private bool SidebarFocused()
     {
         if (reader is null) return false;
@@ -35,7 +35,7 @@ internal sealed class HandCheck
     }
     private void Refresh()
     {
-        band.Text = $"1 変換{(converted ? " 済み" : "")}　2 ページで j{(PageDone ? " 済み" : "")}　3 一覧で j k{(ListDone ? " 済み" : "")}　4 左の列で j{(SidebarDone ? " 済み" : "")}";
+        band.Text = $"1 変換{(converted ? " 済み" : "")}　2 ページで j{(PageDone ? " 済み" : "")}　3 一覧で j k{(ListDone ? " 済み" : "")}　4 左の列で j{(SidebarDone ? " 済み" : "")}　5 右上の帯で窓を動かす{(moved ? " 済み" : "")}";
         if (movedInInput) band.Text += "　1 で記事が動きました";
         else if (Complete) band.Text += "　全部済みました。窓を閉じてください";
         if (warning is not null) band.Text += "　" + warning;
@@ -101,6 +101,26 @@ internal sealed class HandCheck
         var deadline = Task.Delay(rehearsal ? TimeSpan.FromSeconds(28) : TimeSpan.FromMinutes(10));
         using var stop = new CancellationTokenSource();
         void OnClosed(object sender, WindowEventArgs args) => closed.TrySetResult();
+        var position = window.AppWindow.Position;
+        var size = window.AppWindow.Size;
+        void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
+        {
+            var current = sender.Position;
+            var currentSize = sender.Size;
+            if (args.DidSizeChange || currentSize.Width != size.Width || currentSize.Height != size.Height ||
+                sender.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored })
+            {
+                position = current;
+                size = currentSize;
+                return;
+            }
+            if (check.moved || !args.DidPositionChange) return;
+            double dx = current.X - position.X, dy = current.Y - position.Y;
+            if (dx * dx + dy * dy < 400) return;
+            check.moved = true;
+            Checks.Log(writer => { writer.WriteString("event", "hand_moved"); });
+            check.Refresh();
+        }
         window.Closed += OnClosed;
         using var server = new LocalServer { PageKind = "hand" };
         server.HandComposition = (phase, time) => window.DispatcherQueue.TryEnqueue(() =>
@@ -146,12 +166,15 @@ internal sealed class HandCheck
                 }
             };
             window.AddCheckBand(new Border { Padding = new Thickness(10, 4, 10, 4), Child = check.band });
+            position = window.AppWindow.Position;
+            size = window.AppWindow.Size;
+            window.AppWindow.Changed += OnChanged;
             var preparing = reader.Model.SelectArticle(1);
             if (rehearsal)
             {
                 var running = Rehearse();
                 if (await Task.WhenAny(running, closed.Task, deadline) != running)
-                    throw new TimeoutException("hand-rehearsal: closed or exceeded 29 seconds before final band; composition=" + string.Join(", ", check.compositionEvents));
+                    throw new TimeoutException("hand-rehearsal: closed or exceeded 28 seconds before final band; composition=" + string.Join(", ", check.compositionEvents));
                 await running;
                 return check.Complete;
             }
@@ -168,6 +191,7 @@ internal sealed class HandCheck
         finally
         {
             stop.Cancel();
+            if (!closed.Task.IsCompleted) window.AppWindow.Changed -= OnChanged;
             if (rehearsal)
             {
                 Checks.Log(writer => { writer.WriteString("event", "hand_band"); writer.WriteString("text", check.band.Text); });
@@ -222,6 +246,17 @@ internal sealed class HandCheck
         Post(0x4a, "hand-sidebar-ime-j-posted");
         await Wait(() => SidebarDone && reader.Model.SelectedId == first && reader.Pages.ShownId == first);
         Checks.Assert(next[2] == 1 && !movedInInput, "hand-sidebar-ime-j-first-article");
+        var position = window.AppWindow.Position;
+        var size = window.AppWindow.Size;
+        Checks.Assert(!moved, "hand-not-moved-before-rehearsal");
+        try
+        {
+            window.AppWindow.Move(new PointInt32(position.X + 40, position.Y));
+            await Wait(() => moved);
+            Checks.Assert(window.AppWindow.Size.Width == size.Width && window.AppWindow.Size.Height == size.Height, "hand-move-keeps-size");
+        }
+        finally { window.AppWindow.Move(position); }
+        await Wait(() => window.AppWindow.Position.X == position.X && window.AppWindow.Position.Y == position.Y);
         Checks.Assert(Complete, "hand-complete");
     }
 }

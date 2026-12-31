@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Noren.Core;
 
@@ -6,6 +7,19 @@ namespace Noren.Local
 {
     internal static partial class Checks
     {
+        private static async Task DisplayOn(string name)
+        {
+            var frame = new TaskCompletionSource<bool>();
+            EventHandler<object> rendered = (_, _) => frame.TrySetResult(true);
+            CompositionTarget.Rendering += rendered;
+            try
+            {
+                try { await frame.Task.WaitAsync(TimeSpan.FromSeconds(3)); }
+                catch (TimeoutException) { }
+                Assert(frame.Task.IsCompletedSuccessfully, name);
+            }
+            finally { CompositionTarget.Rendering -= rendered; }
+        }
         private static async Task Scene(MainWindow window, string name, int delay = 1000)
         {
             // Let layout and painting finish before inviting the external capture.
@@ -25,6 +39,7 @@ namespace Noren.Local
         }
         private static async Task Look(MainWindow window)
         {
+            await DisplayOn("look-display-on");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             await Until(() => window.Content.XamlRoot is not null);
             using var server = new LocalServer { Design = true };
@@ -39,6 +54,9 @@ namespace Noren.Local
                 await Until(() => window.Reader is { Model.IsLoading: false });
                 var reader = window.Reader!;
                 await reader.Model.Select(ItemScope.Unread);
+                reader.FocusSidebar(); // As after a click there. Otherwise the first button takes the focus.
+                await Until(() => FocusManager.GetFocusedElement(reader.XamlRoot) is FrameworkElement focused &&
+                    (ReferenceEquals(focused, reader.Sidebar) || StripElements(reader.Sidebar).Contains(focused)));
                 await reader.Model.SelectArticle(1);
                 await Until(() => reader.Pages.ShownId == 1 && reader.Pages.Shown?.IsLoading == false && !reader.Stage.Covered);
                 await Show("reader");

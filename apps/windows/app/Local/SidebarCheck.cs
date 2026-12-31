@@ -77,6 +77,72 @@ internal static partial class Checks
         await Task.Delay(100);
         Assert(reader.Sidebar.SelectedItems.Count == 1 && ReferenceEquals(reader.Sidebar.SelectedItem, duplicate), "sidebar-duplicate-only-clicked-row-selected");
         await reader.Model.SelectArticle(1);
+        var root = (FrameworkElement)window.Content;
+        var entry = reader.ConnectionEntry;
+        bool EntryVisible()
+        {
+            for (DependencyObject? element = entry; element is not null; element = VisualTreeHelper.GetParent(element))
+                if (element is FrameworkElement part && (part.Visibility != Visibility.Visible || part.ActualWidth == 0)) return false;
+            return true;
+        }
+        await Until(() => EntryVisible() && entry.ActualHeight > 0);
+        root.UpdateLayout();
+        var entryRect = StripBounds(entry, root);
+        var panelRect = StripBounds((FrameworkElement)VisualTreeHelper.GetParent(reader.Sidebar), root);
+        Assert(entryRect.Height >= 32 && entryRect.X >= panelRect.X && entryRect.Right <= panelRect.Right &&
+            Math.Abs(entryRect.Bottom - panelRect.Bottom) <= 4, "sidebar-entry-bottom");
+        var sidebarScroll = StripElements(reader.Sidebar).OfType<ScrollViewer>().First();
+        sidebarScroll.ChangeView(null, sidebarScroll.ScrollableHeight, null, true);
+        await Until(() => Math.Abs(sidebarScroll.VerticalOffset - sidebarScroll.ScrollableHeight) <= 1);
+        reader.Sidebar.ScrollIntoView(reader.Sidebar.Items.Last());
+        await Until(() => reader.Sidebar.ContainerFromIndex(reader.Sidebar.Items.Count - 1) is FrameworkElement);
+        root.UpdateLayout();
+        var scrolledEntry = StripBounds(entry, root);
+        Assert(Math.Abs(scrolledEntry.X - entryRect.X) <= 1 && Math.Abs(scrolledEntry.Y - entryRect.Y) <= 1,
+            "sidebar-entry-fixed-after-scroll");
+        var lastRow = (FrameworkElement)reader.Sidebar.ContainerFromIndex(reader.Sidebar.Items.Count - 1);
+        Assert(StripBounds(lastRow, root).Bottom <= scrolledEntry.Top, "sidebar-entry-last-feed-above");
+        reader.ToggleSidebar();
+        root.UpdateLayout();
+        Assert(!EntryVisible(), "sidebar-entry-hidden");
+        reader.ToggleSidebar();
+        await Until(EntryVisible);
+        Assert(EntryVisible(), "sidebar-entry-reopened");
+        await Until(() => reader.Sidebar.Focus(FocusState.Programmatic) && Native.GetFocus() != 0);
+        Assert(Post(window, 0x09), "sidebar-entry-post-tab");
+        await Until(() => ReferenceEquals(FocusManager.GetFocusedElement(reader.XamlRoot), entry));
+        Assert(ReferenceEquals(FocusManager.GetFocusedElement(reader.XamlRoot), entry), "sidebar-entry-tab-focus");
+        Assert(Post(window, 0x4a), "sidebar-entry-post-j");
+        await Until(() => reader.Model.SelectedId == 2);
+        Assert(reader.Model.SelectedId == 2, "sidebar-entry-j-next");
+        Assert(window.ReaderVisible, "sidebar-entry-j-keeps-reader");
+        Assert(entry.Focus(FocusState.Programmatic), "sidebar-entry-focus-k");
+        Assert(Post(window, 0x4b), "sidebar-entry-post-k");
+        await Until(() => reader.Model.SelectedId == 1);
+        Assert(reader.Model.SelectedId == 1, "sidebar-entry-k-previous");
+        Assert(window.ReaderVisible, "sidebar-entry-k-keeps-reader");
+        var entryScope = reader.Model.Scope;
+        var entrySelection = reader.Sidebar.SelectedItem;
+        Assert(entry.Focus(FocusState.Programmatic), "sidebar-entry-focus-enter");
+        Assert(Post(window, 0x0d), "sidebar-entry-post-enter");
+        await Until(() => !window.ReaderVisible);
+        bool ConnectionFocused()
+        {
+            var focused = FocusManager.GetFocusedElement(root.XamlRoot) as DependencyObject;
+            while (focused is not null)
+            {
+                if (ReferenceEquals(focused, window.LookConnection)) return true;
+                focused = VisualTreeHelper.GetParent(focused);
+            }
+            return false;
+        }
+        await Until(ConnectionFocused);
+        Assert(!window.ReaderVisible, "sidebar-entry-enter-opens-connection");
+        Assert(ConnectionFocused(), "sidebar-entry-connection-focus");
+        window.CloseLookConnection();
+        await Until(() => window.ReaderVisible);
+        Assert(reader.Model.SelectedId == 1 && reader.Model.Scope == entryScope &&
+            ReferenceEquals(reader.Sidebar.SelectedItem, entrySelection), "sidebar-entry-close-keeps-article-and-scope");
         window.OpenConnection();
         server.RejectBootstrap = true;
         try

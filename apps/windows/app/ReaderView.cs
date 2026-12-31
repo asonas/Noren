@@ -18,6 +18,9 @@ internal sealed partial class ReaderView : Grid
     private readonly ObservableCollection<ArticleRow> items = [];
     internal ListView Sidebar { get; } = new() { SelectionMode = ListViewSelectionMode.Single };
     internal bool SidebarHidden { get; private set; }
+    internal double PageLeft => ColumnDefinitions.Take(4).Sum(column => column.Width.Value);
+    internal Button ConnectionEntry { get; } = new();
+    private readonly MainWindow owner;
     private readonly ObservableCollection<SidebarRow> sidebarRows = [];
     private readonly Grid sidebarPanel = new();
     private readonly StackPanel collapsedControls = new() { Orientation = Orientation.Horizontal, Height = 40 };
@@ -42,6 +45,7 @@ internal sealed partial class ReaderView : Grid
 #endif
     internal ReaderView(ReaderModel model, MainWindow owner)
     {
+        this.owner = owner;
         Model = model;
         Pages = new ArticlePages(Stage);
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
@@ -65,7 +69,6 @@ internal sealed partial class ReaderView : Grid
         var show = IconButton("\uE700", "サイドバーを表示");
         show.Click += (_, _) => ToggleSidebar();
         collapsedControls.Children.Add(show);
-        collapsedControls.Children.Add(ConnectionButton(owner));
         collapsedControls.Visibility = Visibility.Collapsed;
         left.Children.Add(collapsedControls);
         Grid.SetRow(bannerPanel, 1);
@@ -98,8 +101,10 @@ internal sealed partial class ReaderView : Grid
         Grid.SetColumn(left, 2);
         Children.Add(left);
         var right = new Grid();
+        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength((double)Application.Current.Resources["TitleStripHeight"]) });
         right.RowDefinitions.Add(new RowDefinition());
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(Stage, 1);
         right.Children.Add(Stage);
         var toolbar = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 2, 8, 2) };
         for (var i = 0; i < 6; i++) toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = i is 3 or 5 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -109,7 +114,7 @@ internal sealed partial class ReaderView : Grid
         FrameworkElement[] controls = [back, forward, reload, host, loading, error];
         for (var i = 0; i < controls.Length; i++) { Grid.SetColumn(controls[i], i); toolbar.Children.Add(controls[i]); }
         var toolbarBorder = new Border { Child = toolbar, BorderThickness = new Thickness(0, 1, 0, 0), Style = (Style)Application.Current.Resources["ReaderBand"] };
-        Grid.SetRow(toolbarBorder, 1);
+        Grid.SetRow(toolbarBorder, 2);
         right.Children.Add(toolbarBorder);
         Grid.SetColumn(right, 4);
         Children.Add(right);
@@ -140,22 +145,15 @@ internal sealed partial class ReaderView : Grid
         AutomationProperties.SetName(button, name);
         return button;
     }
-    private static Button ConnectionButton(MainWindow owner)
-    {
-        var button = new Button { Content = "接続", VerticalAlignment = VerticalAlignment.Center };
-        button.Click += (_, _) => owner.OpenConnection();
-        return button;
-    }
     private void BuildSidebar(MainWindow owner)
     {
         sidebarPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
         sidebarPanel.RowDefinitions.Add(new RowDefinition());
+        sidebarPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
+        sidebarPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
         var controls = new Grid { Padding = new Thickness(8, 0, 8, 0) };
         controls.ColumnDefinitions.Add(new ColumnDefinition());
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var connection = ConnectionButton(owner);
-        connection.HorizontalAlignment = HorizontalAlignment.Left;
-        controls.Children.Add(connection);
         var hide = IconButton("\uE700", "サイドバーを非表示");
         hide.Click += (_, _) => ToggleSidebar();
         Grid.SetColumn(hide, 1);
@@ -178,6 +176,19 @@ internal sealed partial class ReaderView : Grid
         };
         Grid.SetRow(Sidebar, 1);
         sidebarPanel.Children.Add(Sidebar);
+        var divider = new Border { Style = (Style)Application.Current.Resources["ReaderDivider"] };
+        Grid.SetRow(divider, 2);
+        sidebarPanel.Children.Add(divider);
+        var entry = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        entry.Children.Add(new FontIcon { Glyph = "\uE713", FontSize = 16, Width = 16,
+            FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"] });
+        entry.Children.Add(new TextBlock { Text = "接続", FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+        ConnectionEntry.Style = (Style)Application.Current.Resources["ConnectionEntryButton"];
+        ConnectionEntry.Content = entry;
+        AutomationProperties.SetName(ConnectionEntry, "接続");
+        ConnectionEntry.Click += (_, _) => owner.OpenConnection();
+        Grid.SetRow(ConnectionEntry, 3);
+        sidebarPanel.Children.Add(ConnectionEntry);
     }
     internal void ToggleSidebar()
     {
@@ -196,6 +207,7 @@ internal sealed partial class ReaderView : Grid
         ColumnDefinitions[0].Width = new GridLength(SidebarHidden ? 0 : 220);
         ColumnDefinitions[1].Width = new GridLength(SidebarHidden ? 0 : 1);
         collapsedControls.Visibility = SidebarHidden ? Visibility.Visible : Visibility.Collapsed;
+        owner.UpdateTitleStrip();
         if (moveFocus)
         {
             List.Focus(FocusState.Keyboard);
