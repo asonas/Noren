@@ -103,6 +103,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func append(_ page: WKWebView) {
+        page.allowsBackForwardNavigationGestures = true
         page.navigationDelegate = self
         page.uiDelegate = self
         pages.append(page)
@@ -140,8 +141,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
     func goForward() { pages.last?.goForward() }
     func reload() { pages.last?.reload() }
-
     func scrollPage(down: Bool) async { await pages.last?.scrollPage(down: down) }
+
     func clearSiteData(for host: String) async -> [String] {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let records = await dataStore.dataRecords(ofTypes: types).filter {
@@ -161,7 +162,11 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.userContentController = WKUserContentController()
         let tracker = WebInputFocus()
         tracker.install(on: configuration.userContentController)
-        let page = WKWebView(frame: .zero, configuration: configuration)
+        let page = SwipeBackPage(frame: .zero, configuration: configuration)
+        page.onSwipeBack = { [weak self, weak page] in
+            guard let self, let page, page === self.pages.last else { return }
+            self.webViewDidClose(page)
+        }
         inputTrackers[ObjectIdentifier(page)] = tracker
         append(page)
         return page
