@@ -12,7 +12,7 @@ struct ReaderView: View {
         self.handoff = handoff
         self.model = model
         self.blocker = blocker
-        _pages = State(initialValue: ArticlePages(dataStore: dataStore, extensions: blocker))
+        _pages = State(initialValue: ArticlePages(dataStore: dataStore, extensions: blocker, onDisplay: model.markDisplayed))
     }
     @AppStorage("loadsNextArticleAhead") private var loadsNextArticleAhead = true
     private var browser: Browser { pages.browser }
@@ -245,12 +245,6 @@ struct ReaderView: View {
                 }
             }
         })
-        .task(id: openedID == model.selectedID && browser.isShowingArticle && browser.isPainted ? openedID : nil) {
-            guard openedID == model.selectedID, browser.isShowingArticle, browser.isPainted, let id = openedID else { return }
-            do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            guard !Task.isCancelled else { return }
-            model.markDisplayed(id)
-        }
         .task(id: Loading(selection: selection, aheadRevision: pages.aheadRevision)) {
             await pages.show(selection.current, next: selection.next)
         }

@@ -11,6 +11,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var isShowingArticle = false
     private(set) var hasCommitted = false
     private(set) var isPainted = false
+    @ObservationIgnored var onDisplay: (() -> Void)?
+    @ObservationIgnored private var hasContent = false
     @ObservationIgnored private var paintWait: Task<Void, Never>?
     private var articleResponseIsReadable = true
     private(set) var canGoBack = false
@@ -38,10 +40,17 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         let tracker = WebInputFocus()
         tracker.install(on: configuration.userContentController)
         let paint = FirstPaint()
+        paint.onContent = { [weak self] page in
+            guard let self, page === self.pages.first, !self.isAhead else { return }
+            self.hasContent = true
+            self.reportDisplay()
+        }
         paint.onPaint = { [weak self] page in
             guard let self, page === self.pages.first, !self.isAhead else { return }
+            self.hasContent = true
             self.isPainted = true
             self.paintWait?.cancel()
+            self.reportDisplay()
         }
         paint.install(on: configuration.userContentController)
         let page = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration)
@@ -76,6 +85,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
         paintWait = nil
         hasCommitted = false
         isPainted = false
+        hasContent = false
         isAhead = false
         needsReload = false
         isShowingArticle = false
@@ -209,6 +219,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if webView === pages.first {
+            hasContent = false
             isShowingArticle = articleResponseIsReadable
             hasCommitted = true
             if !isAhead { waitForPaint() }
@@ -220,7 +231,12 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.isPainted = true
+            // The fallback can uncover a white page still waiting for CSS.
+            self.reportDisplay()
         }
+    }
+    private func reportDisplay() {
+        if !isAhead && isPainted && hasContent && isShowingArticle { onDisplay?() }
     }
     private func ignored(_ error: Error) -> Bool {
         let error = error as NSError

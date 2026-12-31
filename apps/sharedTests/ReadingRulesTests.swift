@@ -18,8 +18,8 @@ private struct PageRules: Decodable {
         let pages = try String(contentsOf: root.appendingPathComponent("apps/shared/ArticlePages.swift"), encoding: .utf8)
         let view = try String(contentsOf: root.appendingPathComponent("apps/macos/ReaderView.swift"), encoding: .utf8)
         XCTAssertTrue(pages.contains("openDelay: Duration = .milliseconds(\(rules.openDelayMs))"))
-        XCTAssertEqual(rules.displayedMs % 1000, 0)
-        XCTAssertTrue(view.contains("Task.sleep(for: .seconds(\(rules.displayedMs / 1000)))"))
+        XCTAssertEqual(rules.displayedMs, 0)
+        XCTAssertTrue(view.contains("onDisplay: model.markDisplayed"))
         var responses: [String: LocalPages.Page] = [:]
         for (index, response) in rules.responses.enumerated() {
             responses["/\(index)"] = .init(status: response.status, body: response.hasBody ? "<html><body>article</body></html>" : "")

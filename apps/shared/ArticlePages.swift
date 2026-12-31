@@ -25,6 +25,7 @@ final class ArticlePages {
     private(set) var aheadRevision = 0
     private let dataStore: WKWebsiteDataStore
     private let extensions: (any PageExtensions)?
+    private let onDisplay: (@MainActor (Int) -> Void)?
     private let openDelay: Duration
     private let previousDelay: Duration
     private let settleCheck: Duration
@@ -34,14 +35,16 @@ final class ArticlePages {
     init(dataStore: WKWebsiteDataStore, openDelay: Duration = .milliseconds(200),
          previousDelay: Duration = .milliseconds(300),
          settleCheck: Duration = .milliseconds(500), settleLimit: Duration = .seconds(10),
-         extensions: (any PageExtensions)? = nil) {
+         extensions: (any PageExtensions)? = nil, onDisplay: (@MainActor (Int) -> Void)? = nil) {
         self.dataStore = dataStore
         self.extensions = extensions
+        self.onDisplay = onDisplay
         self.openDelay = openDelay
         self.previousDelay = previousDelay
         self.settleCheck = settleCheck
         self.settleLimit = settleLimit
         browser = Browser(dataStore: dataStore, createsPage: false, extensions: extensions)
+        reportDisplay(from: browser)
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         source.setEventHandler { [weak self, weak source] in
             guard let event = source?.data else { return }
@@ -120,9 +123,17 @@ final class ArticlePages {
             if ahead.contains(where: { $0.target == target }) { continue }
             rememberSize()
             let page = Browser(dataStore: dataStore, createsPage: false, extensions: extensions)
+            reportDisplay(from: page)
             page.openAhead(target.url, size: lastSize)
             ahead.append((target, page))
             ahead.sort { next.firstIndex(of: $0.target)! < next.firstIndex(of: $1.target)! }
+        }
+    }
+
+    private func reportDisplay(from page: Browser) {
+        page.onDisplay = { [weak self, weak page] in
+            guard let self, let page, page === self.browser, let id = self.openedID else { return }
+            self.onDisplay?(id)
         }
     }
 

@@ -6,6 +6,71 @@ import XCTest
 }
 
 @MainActor final class FirstPaintTests: XCTestCase {
+    func testFallbackDoesNotDisplayUntilStylesheetArrives() async throws {
+        let server = try await LocalPages.start([
+            "/article": .init(body: "<html><head><link rel='stylesheet' href='/style'></head><body>article</body></html>"),
+            "/style": .init(body: "body { color: red; }", contentType: "text/css", delay: 1.6)
+        ])
+        defer { server.stop() }
+        var displayed: [Int] = []
+        let pages = ArticlePages(dataStore: .nonPersistent(), openDelay: .zero, onDisplay: { displayed.append($0) })
+        let window = window()
+        defer { window.close() }
+        await pages.show(.init(id: 1, url: server.url("/article")), next: [])
+        window.contentView = pages.browser.pages.first
+        try await wait { pages.browser.isPainted }
+        XCTAssertTrue(pages.browser.isLoading)
+        XCTAssertTrue(displayed.isEmpty)
+        try await wait { !displayed.isEmpty }
+        XCTAssertEqual(Set(displayed), [1])
+        try await wait { !pages.browser.isLoading }
+    }
+
+    func testDisplayPrecedesMainThreadBlockCompletion() async throws {
+        let server = try await LocalPages.start([
+            "/article": .init(body: """
+                <html><body>article<script>
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                  const end = performance.now() + 2500;
+                  while (performance.now() < end) {}
+                  fetch('/done');
+                }));
+                </script></body></html>
+                """),
+            "/done": .init()
+        ])
+        defer { server.stop() }
+        var displayed = false
+        let browser = Browser(dataStore: .nonPersistent())
+        browser.onDisplay = {
+            guard !displayed else { return }
+            XCTAssertFalse(server.paths.contains("/done"))
+            displayed = true
+        }
+        let window = window()
+        defer { window.close() }
+        browser.openArticle(server.url("/article"))
+        window.contentView = browser.pages.first
+        try await wait { displayed }
+        browser.onDisplay = nil
+        try await wait { server.paths.contains("/done") }
+    }
+
+    func testOutageBodyPaintsWithoutDisplay() async throws {
+        let server = try await LocalPages.start(["/outage": .init(status: 503)])
+        defer { server.stop() }
+        var displayed = false
+        let browser = Browser(dataStore: .nonPersistent())
+        browser.onDisplay = { displayed = true }
+        let window = window()
+        defer { window.close() }
+        browser.openArticle(server.url("/outage"))
+        window.contentView = browser.pages.first
+        try await wait { browser.isPainted && !browser.isLoading }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(displayed)
+    }
+
     func testBackdropSurvivesUnpaintedArticleAndClearsWithoutSelection() async throws {
         let server = try await LocalPages.start([
             "/dark": .init(body: "<html><body style='background:#101820'>article</body></html>"),
@@ -79,8 +144,10 @@ import XCTest
     func testPromotionWaitsForWindowAndPreviousExpires() async throws {
         let server = try await LocalPages.start(["/1": .init(), "/2": .init(), "/3": .init()])
         defer { server.stop() }
+        var displayed: [Int] = []
         let pages = ArticlePages(dataStore: .nonPersistent(), openDelay: .zero,
-                                 previousDelay: .milliseconds(300), settleCheck: .milliseconds(10))
+                                 previousDelay: .milliseconds(300), settleCheck: .milliseconds(10),
+                                 onDisplay: { displayed.append($0) })
         let targets = (1...3).map { ArticlePages.Target(id: $0, url: server.url("/\($0)")) }
         let window = window()
         defer { window.close() }
@@ -91,13 +158,17 @@ import XCTest
         let ahead = try XCTUnwrap(pages.ahead.first?.browser.pages.first)
         let hidden = try await ahead.evaluateJavaScript("document.visibilityState") as? String
         XCTAssertEqual(hidden, "hidden")
+        XCTAssertEqual(Set(displayed), [1])
         await pages.show(targets[1], next: [])
         XCTAssertTrue(pages.previous === old)
         XCTAssertFalse(pages.browser.isPainted)
         let stillHidden = try await ahead.evaluateJavaScript("document.visibilityState") as? String
         XCTAssertEqual(stillHidden, "hidden")
+        XCTAssertFalse(displayed.contains(2))
         window.contentView = ahead
         try await wait { pages.browser.isPainted }
+        try await wait { displayed.contains(2) }
+        XCTAssertEqual(Set(displayed), [1, 2])
         let visible = try await ahead.evaluateJavaScript("document.visibilityState") as? String
         XCTAssertEqual(visible, "visible")
         await pages.show(targets[1], next: [targets[2]])

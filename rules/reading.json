@@ -1,7 +1,7 @@
 {
   "aheadCount": 2,
   "openDelayMs": 200,
-  "displayedMs": 1000,
+  "displayedMs": 0,
   "responses": [
     {
       "status": 200,
