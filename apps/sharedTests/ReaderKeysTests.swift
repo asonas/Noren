@@ -32,6 +32,8 @@ import XCTest
         XCTAssertTrue(window.makeFirstResponder(input))
         input.setMarkedText("きじ", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertFalse(key.handle(readerKey(window: window)))
+        XCTAssertFalse(key.handle(readerKey("\u{0E}", modifiers: .control, window: window)))
+        XCTAssertFalse(key.handle(readerKey("\u{10}", modifiers: .control, window: window)))
         input.unmarkText()
         var actions: [ReaderShortcut] = []
         key.perform = { actions.append($0) }
@@ -60,10 +62,23 @@ import XCTest
         XCTAssertEqual(actions, [.openInBrowser])
         XCTAssertTrue(key.handle(readerKey("j", repeat: true, window: window)))
         XCTAssertEqual(actions, [.openInBrowser, .next])
+        for (text, action) in [("\u{0E}", ReaderShortcut.pageDown), ("\u{10}", .pageUp)] {
+            XCTAssertTrue(key.handle(readerKey(text, modifiers: .control, window: window)))
+            XCTAssertTrue(key.handle(readerKey(text, repeat: true, modifiers: .control, window: window)))
+            XCTAssertEqual(Array(actions.suffix(2)), [action, action])
+            for extra in [NSEvent.ModifierFlags.shift, .command, .option] {
+                XCTAssertFalse(key.handle(readerKey(text, modifiers: [.control, extra], window: window)))
+            }
+            XCTAssertFalse(key.handle(readerKey(text, window: window)))
+        }
+        XCTAssertTrue(key.handle(readerKey("\u{0E}", modifiers: [.control, .capsLock], window: window)))
+        XCTAssertTrue(key.handle(readerKey("j", modifiers: .capsLock, window: window)))
+        actions.removeLast(2)
+        for text in ["n", "p"] { XCTAssertFalse(key.handle(readerKey(text, window: window))) }
         for modifier in [NSEvent.ModifierFlags.command, .shift, .control, .option] {
             XCTAssertFalse(key.handle(readerKey(modifiers: modifier, window: window)))
         }
-        XCTAssertEqual(actions, [.openInBrowser, .next])
+        XCTAssertEqual(actions, [.openInBrowser, .next, .pageDown, .pageDown, .pageUp, .pageUp])
     }
 
     func testNativeTextReceivesSemicolonAndMarkedTextIsIgnored() {
@@ -75,6 +90,8 @@ import XCTest
         window.contentView!.addSubview(key)
         key.perform = { _ in XCTFail("Unexpected shortcut") }
         XCTAssertTrue(window.makeFirstResponder(text))
+        XCTAssertFalse(key.handle(readerKey("\u{0E}", modifiers: .control, window: window)))
+        XCTAssertFalse(key.handle(readerKey("\u{10}", modifiers: .control, window: window)))
         let event = readerKey(window: window)
         let handled = key.handle(event)
         XCTAssertFalse(handled)
@@ -106,6 +123,8 @@ import XCTest
             _ = try await page.evaluateJavaScript("document.getElementById('\(id)').focus(); true")
             try await waitForReader { browser.isEditing }
             XCTAssertFalse(key.handle(readerKey(window: window)))
+            XCTAssertFalse(key.handle(readerKey("\u{0E}", modifiers: .control, window: window)))
+            XCTAssertFalse(key.handle(readerKey("\u{10}", modifiers: .control, window: window)))
             XCTAssertTrue(actions.isEmpty)
             _ = try await page.evaluateJavaScript("document.activeElement.blur(); true")
             try await waitForReader { !browser.isEditing }

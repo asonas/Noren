@@ -141,6 +141,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func goForward() { pages.last?.goForward() }
     func reload() { pages.last?.reload() }
 
+    func scrollPage(down: Bool) async { await pages.last?.scrollPage(down: down) }
     func clearSiteData(for host: String) async -> [String] {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let records = await dataStore.dataRecords(ofTypes: types).filter {

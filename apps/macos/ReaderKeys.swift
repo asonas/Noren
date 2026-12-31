@@ -36,7 +36,7 @@ struct ReaderKeys: NSViewRepresentable {
             let marked = ((responder as? NSTextInputClient)?.hasMarkedText() ?? false)
                 || (NSTextInputContext.current?.client.hasMarkedText() ?? false)
             guard let action = readerShortcut(
-                characters: event.characters ?? "", hasModifiers: !modifiers.isEmpty,
+                characters: event.characters ?? "", modifiers: modifiers,
                 readerIsKey: self.window?.isKeyWindow == true,
                 hasSheet: self.window?.attachedSheet != nil,
                 nativeInput: responder is NSText || responder is NSTextView,

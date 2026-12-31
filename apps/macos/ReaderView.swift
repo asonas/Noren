@@ -242,6 +242,10 @@ struct ReaderView: View {
                 case .toggleRead: model.toggleRead()
                 case .openInBrowser:
                     if let pageURL { handoff.openInBrowser(pageURL) }
+                case .pageDown, .pageUp:
+                    if openedID == model.selectedID && browser.isPainted {
+                        await browser.scrollPage(down: action == .pageDown)
+                    }
                 }
             }
         })
