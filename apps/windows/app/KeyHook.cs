@@ -4,7 +4,7 @@ using Noren.Core;
 
 namespace Noren;
 
-internal sealed unsafe class KeyHook : IDisposable
+internal sealed class KeyHook : IDisposable
 {
     private static KeyHook? current;
     private readonly MainWindow owner;
@@ -12,7 +12,7 @@ internal sealed unsafe class KeyHook : IDisposable
     private readonly nint hook;
     internal static bool ScriptMode => Environment.GetEnvironmentVariable("NOREN_KEYS") == "script";
     internal bool AssumeForeground { get; set; }
-    public KeyHook(MainWindow owner)
+    public unsafe KeyHook(MainWindow owner)
     {
         this.owner = owner;
         current = this;
@@ -20,7 +20,7 @@ internal sealed unsafe class KeyHook : IDisposable
         if (hook == 0) throw new InvalidOperationException("キー入力を準備できませんでした");
     }
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static nint Callback(int code, nuint removed, nint pointer)
+    private static unsafe nint Callback(int code, nuint removed, nint pointer)
     {
         var self = current;
         if (self is not null && code >= 0 && removed == 1 && pointer != 0)
@@ -30,7 +30,7 @@ internal sealed unsafe class KeyHook : IDisposable
         }
         return Native.CallNextHookEx(self?.hook ?? 0, code, removed, pointer);
     }
-    private void Receive(Native.Message* message)
+    private unsafe void Receive(Native.Message* message)
     {
         if (message->Hwnd != owner.Hwnd && !Native.IsChild(owner.Hwnd, message->Hwnd)) return;
         int scan = (int)(((long)message->LParam >> 16) & 0xff);
@@ -52,9 +52,24 @@ internal sealed unsafe class KeyHook : IDisposable
                 owner.Reader?.Stage.Top?.Editing == true);
 #endif
         if (command is null) return;
+        if (owner.PageHasNativeFocus && owner.Reader?.Stage.Top is { Unheard: true } page)
+        {
+            int navigation = page.Navigation;
+            owner.DispatcherQueue.TryEnqueue(() => ExecuteUnheard(page, navigation, command.Value));
+            return;
+        }
         held.Add(scan);
         message->Id = 0;
         owner.DispatcherQueue.TryEnqueue(() => owner.Reader?.Execute(command.Value));
+    }
+    private async void ExecuteUnheard(ArticleBrowser page, int navigation, ReaderShortcut command)
+    {
+        if (page.Navigation != navigation || page.Closed) return;
+        int? selected = owner.Reader?.Model.SelectedId;
+        if (await page.ProbeNonEditable() && !page.Closed && page.Navigation == navigation &&
+            ReferenceEquals(owner.Reader?.Stage.Top, page) && owner.Reader?.Model.SelectedId == selected &&
+            owner.ReaderIsKey && !owner.HasDialog)
+            owner.Reader?.Execute(command);
     }
     public void Dispose()
     {

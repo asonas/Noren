@@ -12,7 +12,7 @@ internal static partial class Checks
     // This runner deliberately does not use Assert: every case must get a result.
     private static async Task<bool> Browser(MainWindow window, TimeSpan budget)
     {
-        string[] names = ["popup-open", "popup-back", "popup-article-change", "download", "scheme",
+        string[] names = ["popup-open", "popup-keys", "popup-keys-cross", "popup-back", "popup-article-change", "download", "scheme",
             "refused", "ahead-quiet", "dialog", "crash", "crash-ahead", "fragment", "connection-roundtrip"];
         using var deadline = new CancellationTokenSource(budget > TimeSpan.Zero ? budget : TimeSpan.FromMilliseconds(1));
         using var server = new LocalServer { PageKind = "browser" };
@@ -237,9 +237,14 @@ internal static partial class Checks
         switch (name)
         {
             case "popup-open":
+            case "popup-keys":
+            case "popup-keys-cross":
             case "popup-back":
             case "popup-article-change":
             {
+                using var other = name == "popup-keys-cross" ? new LocalServer() : null;
+                if (other is not null)
+                    await BrowserScript(page, $"document.getElementById('popup').href='{other.Url("/browser/child").AbsoluteUri}'", token);
                 var child = await BrowserPopup(reader, page, token);
                 values["childInteractive"] = child.Control.IsHitTestVisible;
                 values["parentInteractive"] = page.Control.IsHitTestVisible;
@@ -247,10 +252,34 @@ internal static partial class Checks
                 values["aboveParent"] = Canvas.GetZIndex(child.Control) > Canvas.GetZIndex(page.Control);
                 if (name == "popup-open")
                 {
+                    values["painted"] = child.IsPainted;
+                    values["timedOut"] = child.PopupTimedOut;
+                    BrowserRequire(child.IsPainted && !child.PopupTimedOut, "popup used paint timeout");
                     await BrowserScriptWait(page, "document.querySelector('#message').textContent==='child-ready'", token);
                     values["openerMessage"] = await BrowserScript(page, "document.querySelector('#message').textContent", token);
                     BrowserRequire(child.Control.IsHitTestVisible && !page.Control.IsHitTestVisible &&
                         (bool)values["sameParent"]! && (bool)values["aboveParent"]!, "popup placement failed");
+                }
+                else if (name is "popup-keys" or "popup-keys-cross")
+                {
+                    await BrowserScript(child, "document.getElementById('content').innerHTML='<input id=target><button id=body>body</button>'", token);
+                    await child.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}").AsTask().WaitAsync(token);
+                    foreach (ushort key in new ushort[] { 0x4a, 0x4b })
+                    {
+                        await FocusPage(child, reader, window).WaitAsync(token);
+                        await BrowserClick(child, "target", token);
+                        BrowserRequire(window.PageHasNativeFocus && Post(window, key), "could not post input key");
+                        await Task.Delay(350, token);
+                        values[$"selected{key}"] = reader.Model.SelectedId;
+                        values[$"value{key}"] = await BrowserScript(child, "document.getElementById('target').value", token);
+                        BrowserRequire(reader.Model.SelectedId == articleId &&
+                            (string?)values[$"value{key}"] == (key == 0x4a ? "\"j\"" : "\"jk\""), "popup input changed selection or lost text");
+                    }
+                    await FocusPage(child, reader, window).WaitAsync(token);
+                    await BrowserClick(child, "body", token);
+                    BrowserRequire(window.PageHasNativeFocus && Post(window, 0x4a), "could not post body j");
+                    await BrowserWait(() => reader.Model.SelectedId == 2, token);
+                    values["bodyMoved"] = true;
                 }
                 else if (name == "popup-back")
                 {

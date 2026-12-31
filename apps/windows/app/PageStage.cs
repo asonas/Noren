@@ -167,12 +167,24 @@ internal sealed partial class PageStage : Grid, IPageStage
                 completed = true;
                 var started = System.Diagnostics.Stopwatch.StartNew();
                 TimeSpan? committed = null;
+                Task<bool>? probing = null;
+                int probeNavigation = 0;
                 while (!child.Closed && !child.IsPainted && started.Elapsed < TimeSpan.FromSeconds(10))
                 {
                     if (child.HasCommitted) committed ??= started.Elapsed;
                     if (committed is { } at && started.Elapsed - at >= TimeSpan.FromSeconds(1)) break;
+                    if (probing is { IsCompleted: true } && probeNavigation == child.Navigation && child.Unheard && await probing)
+                    { child.Painted(); break; }
+                    if (child.HasCommitted && child.Unheard && (probing is null || probing.IsCompleted))
+                    {
+                        probeNavigation = child.Navigation;
+                        probing = child.ProbePaint();
+                    }
                     await Task.Delay(20);
                 }
+#if NOREN_LOCAL
+                child.PopupTimedOut = !child.IsPainted;
+#endif
                 if (opener.Closed || child.Closed || !ReferenceEquals(Top, opener)) { child.Close(); return; }
                 await Raise(child);
             }

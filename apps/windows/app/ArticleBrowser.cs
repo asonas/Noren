@@ -15,6 +15,13 @@ internal sealed class ArticleBrowser : IArticlePage
     private Task ready;
     private bool placed, crashed, interactive;
     private int navigation;
+    private bool heard;
+    internal int Navigation => navigation;
+    // WebView2 loses the messages of the first page in a window with an opener, so the host asks that page instead.
+    internal bool Unheard => Opener is not null && !heard;
+#if NOREN_LOCAL
+    internal bool PopupTimedOut { get; set; }
+#endif
     private ulong navigationId;
     private DateTime lastCrash;
     private int crashCount;
@@ -211,6 +218,7 @@ internal sealed class ArticleBrowser : IArticlePage
             using var json = JsonDocument.Parse(outer.RootElement.GetString()!);
             var value = json.RootElement;
             if (value.GetProperty("token").GetString() != token) return;
+            if (ids is null && args.Source != "about:blank") heard = true;
             switch (value.GetProperty("noren").GetString())
             {
                 case "focus":
@@ -229,6 +237,26 @@ internal sealed class ArticleBrowser : IArticlePage
             }
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException) { }
+    }
+    internal async Task<bool> ProbePaint()
+    {
+        try
+        {
+            return await Core.ExecuteScriptAsync("document.visibilityState==='visible' && performance.getEntriesByType('paint').some(e=>e.name==='first-contentful-paint')") == "true";
+        }
+        catch { return false; }
+    }
+    internal void Painted() { IsPainted = true; Notify(); }
+    internal async Task<bool> ProbeNonEditable()
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            string script = "(()=>{const active=" + Script("editable.js") + ";let e=document.activeElement;while(e?.shadowRoot?.activeElement)e=e.shadowRoot.activeElement;return !e?.matches('iframe,frame') && !active.active()})()";
+            string result = await Core.ExecuteScriptAsync(script).AsTask().WaitAsync(TimeSpan.FromMilliseconds(300));
+            return started.Elapsed < TimeSpan.FromMilliseconds(300) && result == "true";
+        }
+        catch { return false; }
     }
     internal void Place()
     {
