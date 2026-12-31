@@ -30,11 +30,14 @@ import XCTest
         let server = try await LocalPages.start([
             "/article": .init(body: """
                 <html><body>article<script>
-                requestAnimationFrame(() => requestAnimationFrame(() => {
+                new PerformanceObserver(() => {
                   const end = performance.now() + 2500;
                   while (performance.now() < end) {}
-                  fetch('/done');
-                }));
+                  // Still blocks, so the server hears of the end before the page can report its paint.
+                  const done = new XMLHttpRequest();
+                  done.open('GET', '/done', false);
+                  done.send();
+                }).observe({ type: 'paint', buffered: true });
                 </script></body></html>
                 """),
             "/done": .init()
