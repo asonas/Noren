@@ -75,11 +75,11 @@ private actor Stub: KonpeitoReading {
         await model.selectArticle(2)
         XCTAssertTrue(model.nextArticles(3).isEmpty)
     }
-    private func readingModel(_ stub: Stub, auto: Bool? = true) async throws -> ReaderModel {
+    private func readingModel(_ stub: Stub, auto: Bool? = true, retryDelay: Duration = .seconds(2)) async throws -> ReaderModel {
         let field = auto.map { ",\"auto_mark_read\":\($0)" } ?? ""
         let snapshot = try snakeDecoder().decode(Bootstrap.self, from: Data("{\"feeds\":[{\"id\":1,\"title\":\"feed\",\"unread_count\":3,\"tags\":[{\"id\":1},{\"id\":2}]}],\"tags\":[],\"unread_count\":3,\"settings\":{\"default_sort\":\"desc\"\(field)}}".utf8))
         await stub.setBootstrap(snapshot)
-        let model = ReaderModel(client: stub, bootstrap: snapshot)
+        let model = ReaderModel(client: stub, bootstrap: snapshot, retryDelay: retryDelay)
         let load = Task { await model.select(.unread) }
         await stub.waitForCalls(1)
         await stub.finish(0, .success(try page([1, 2, 3])))
@@ -181,6 +181,149 @@ private actor Stub: KonpeitoReading {
     }
     private func settleWrites() async {
         for _ in 0..<100 { await Task.yield() }
+    }
+    private func poll(_ condition: () async -> Bool) async throws -> Bool {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if await condition() { return true }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        return await condition()
+    }
+    private func observeTimer() async throws {
+        let deadline = ContinuousClock.now + .milliseconds(700)
+        while ContinuousClock.now < deadline {
+            await settleWrites()
+            try await Task.sleep(for: .milliseconds(1))
+        }
+    }
+    func testDeferredReadRetriesAfterDelay() async throws {
+        for reason in [KonpeitoError.connection, .httpStatus(503), .rateLimited] {
+            let stub = Stub()
+            let model = try await readingModel(stub, retryDelay: .milliseconds(500))
+            model.markDisplayed(2)
+            let immediateAttempts = reason == .rateLimited ? 1 : 2
+            for index in 0..<immediateAttempts {
+                let sent = try await poll { await stub.readCalls.count == index + 1 }
+                XCTAssertTrue(sent)
+                guard sent else { return }
+                await stub.finishWrite(index, reason)
+            }
+            let failed = try await poll { model.writeError == reason }
+            XCTAssertTrue(failed)
+            XCTAssertFalse(model.selectedArticle!.isRead)
+            XCTAssertEqual(model.unreadCount, 3)
+            let retried = try await poll { await stub.readCalls.count == immediateAttempts + 1 }
+            XCTAssertTrue(retried)
+            guard retried else { return }
+            let calls = await stub.readCalls
+            XCTAssertEqual(calls.last?.0, 2)
+            XCTAssertEqual(calls.last?.1, true)
+            await stub.finishWrite(immediateAttempts)
+            await settleWrites()
+            XCTAssertTrue(model.selectedArticle!.isRead)
+            XCTAssertEqual(model.unreadCount, 2)
+            XCTAssertEqual(model.feeds[0].unreadCount, 2)
+            XCTAssertNil(model.writeError)
+        }
+    }
+    func testQuickRunRetriesAllDeferredReadsAfterDelay() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub, retryDelay: .milliseconds(500))
+        for id in 1...3 {
+            await model.selectArticle(id)
+            model.markDisplayed(id)
+            let sent = try await poll { await stub.readCalls.count == id }
+            XCTAssertTrue(sent)
+            guard sent else { return }
+            await stub.finishWrite(id - 1, .rateLimited)
+            let failed = try await poll {
+                model.writeError == .rateLimited && model.items.allSatisfy { !$0.isRead }
+            }
+            XCTAssertTrue(failed)
+            XCTAssertTrue(model.items.allSatisfy { !$0.isRead })
+        }
+        let retried = try await poll { await stub.readCalls.count == 6 }
+        XCTAssertTrue(retried)
+        guard retried else { return }
+        let calls = await stub.readCalls
+        XCTAssertEqual(Set(calls.dropFirst(3).map { $0.0 }), Set([1, 2, 3]))
+        XCTAssertTrue(calls.allSatisfy { $0.1 })
+        for index in 3..<6 { await stub.finishWrite(index) }
+        await settleWrites()
+        XCTAssertTrue(model.items.allSatisfy(\.isRead))
+        XCTAssertEqual(model.selectedID, 3)
+        XCTAssertEqual(model.unreadCount, 0)
+        XCTAssertEqual(model.feeds[0].unreadCount, 0)
+        XCTAssertNil(model.writeError)
+    }
+    func testDeferredReadRetriesWithGrowingDelayUntilSuccess() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub, retryDelay: .milliseconds(20))
+        model.markDisplayed(2)
+        for index in 0..<3 {
+            let sent = try await poll { await stub.readCalls.count == index + 1 }
+            XCTAssertTrue(sent)
+            guard sent else { return }
+            XCTAssertTrue(model.selectedArticle!.isRead)
+            XCTAssertNil(model.writeError)
+            if index < 2 {
+                await stub.finishWrite(index, .rateLimited)
+            } else {
+                await stub.finishWrite(index)
+            }
+        }
+        await settleWrites()
+        let calls = await stub.readCalls
+        XCTAssertEqual(calls.map { $0.0 }, [2, 2, 2])
+        XCTAssertEqual(calls.map { $0.1 }, [true, true, true])
+        XCTAssertTrue(model.selectedArticle!.isRead)
+        XCTAssertEqual(model.unreadCount, 2)
+        XCTAssertEqual(model.feeds[0].unreadCount, 2)
+        XCTAssertNil(model.writeError)
+    }
+    func testForbiddenReadDoesNotRetryAfterDelay() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub, retryDelay: .milliseconds(500))
+        model.markDisplayed(2)
+        let sent = try await poll { await stub.readCalls.count == 1 }
+        XCTAssertTrue(sent)
+        guard sent else { return }
+        await stub.finishWrite(0, .httpStatus(403))
+        try await observeTimer()
+        let count = await stub.readCalls.count
+        XCTAssertEqual(count, 1)
+        XCTAssertFalse(model.selectedArticle!.isRead)
+        XCTAssertEqual(model.writeError, .httpStatus(403))
+    }
+    func testManualUnreadDiscardsDeferredReadBeforeTimer() async throws {
+        let stub = Stub()
+        let model = try await readingModel(stub, retryDelay: .milliseconds(500))
+        model.markDisplayed(2)
+        let sent = try await poll { await stub.readCalls.count == 1 }
+        XCTAssertTrue(sent)
+        guard sent else { return }
+        await stub.finishWrite(0, .rateLimited)
+        let failed = try await poll { model.writeError == .rateLimited }
+        XCTAssertTrue(failed)
+        XCTAssertFalse(model.selectedArticle!.isRead)
+        model.toggleRead()
+        let manual = try await poll { await stub.readCalls.count == 2 }
+        XCTAssertTrue(manual)
+        guard manual else { return }
+        model.toggleRead()
+        await stub.finishWrite(1)
+        let unread = try await poll { await stub.readCalls.count == 3 }
+        XCTAssertTrue(unread)
+        guard unread else { return }
+        await stub.finishWrite(2)
+        try await observeTimer()
+        let calls = await stub.readCalls
+        XCTAssertEqual(calls.map { $0.1 }, [true, true, false])
+        XCTAssertFalse(model.selectedArticle!.isRead)
+        XCTAssertEqual(model.unreadCount, 3)
+        XCTAssertEqual(model.feeds[0].unreadCount, 3)
+        XCTAssertNil(model.writeError)
     }
     func testDeferredReadRetriesAfterAnotherSuccess() async throws {
         for reason in [KonpeitoError.connection, .httpStatus(503), .rateLimited] {

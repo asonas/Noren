@@ -32,9 +32,18 @@ import Observation
     }
     private var writes: [Int: Write] = [:]
     private var deferredWrites: [Int: Write] = [:]
-    public init(client: any KonpeitoReading) { self.client = client }
-    public init(client: any KonpeitoReading, bootstrap: Bootstrap) {
+    private let retryDelay: Duration
+    private var nextRetryDelay: Duration
+    private var retryTask: Task<Void, Never>?
+    public init(client: any KonpeitoReading, retryDelay: Duration = .seconds(2)) {
         self.client = client
+        self.retryDelay = retryDelay
+        nextRetryDelay = retryDelay
+    }
+    public init(client: any KonpeitoReading, bootstrap: Bootstrap, retryDelay: Duration = .seconds(2)) {
+        self.client = client
+        self.retryDelay = retryDelay
+        nextRetryDelay = retryDelay
         feeds = bootstrap.feeds
         tags = bootstrap.tags
         unreadCount = bootstrap.unreadCount
@@ -188,6 +197,8 @@ import Observation
         writes[article.id]?.task = Task { await sendRead(article.id) }
     }
     private func retryDeferredWrites() {
+        retryTask?.cancel()
+        retryTask = nil
         guard !deferredWrites.isEmpty else { return }
         let pending = deferredWrites
         deferredWrites.removeAll()
@@ -200,6 +211,20 @@ import Observation
             writes[id]?.task = Task { await sendRead(id) }
         }
         writeError = nil
+    }
+    private func scheduleDeferredWrites() {
+        guard retryTask == nil else { return }
+        let delay = min(nextRetryDelay, .seconds(60))
+        retryTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            guard let self else { return }
+            self.retryTask = nil
+            guard !self.deferredWrites.isEmpty else { return }
+            self.nextRetryDelay = min(delay * 2, .seconds(60))
+            self.retryDeferredWrites()
+        }
     }
     private func sendRead(_ id: Int) async {
         defer { writes[id] = nil }
@@ -215,6 +240,7 @@ import Observation
                     }
                 }
                 writes[id]?.confirmed = target
+                nextRetryDelay = retryDelay
                 retryDeferredWrites()
             } catch {
                 let reason = error as? KonpeitoError ?? .connection
@@ -224,6 +250,7 @@ import Observation
                         switch reason {
                         case .connection, .httpStatus(500...599), .rateLimited:
                             deferredWrites[id] = Write(feedID: current.feedID, confirmed: current.confirmed, desired: current.desired)
+                            scheduleDeferredWrites()
                         default: break
                         }
                     }
