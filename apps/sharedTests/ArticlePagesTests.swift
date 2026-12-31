@@ -3,6 +3,38 @@ import XCTest
 
 @MainActor
 final class ArticlePagesTests: XCTestCase {
+    func testPageURLFollowsNavigationAndUsesNewSelection() async throws {
+        let server = try await LocalPages.start(["/1": .init(), "/2": .init()])
+        defer { server.stop() }
+        let pages = pages()
+        let first = target(1, server), second = target(2, server)
+        XCTAssertNil(pages.pageURL(for: nil))
+        for text in ["about:blank", "data:text/plain,a", "mailto:a@example.test", "https:article"] {
+            XCTAssertNil(pages.pageURL(for: .init(id: 9, url: URL(string: text)!)))
+        }
+        await pages.show(first, next: [])
+        try await wait { pages.browser.isShowingArticle && !pages.browser.isLoading }
+        XCTAssertEqual(pages.pageURL(for: first), first.url)
+        XCTAssertEqual(pages.pageURL(for: second), second.url)
+        pages.browser.load(second.url)
+        try await wait { pages.browser.url == second.url && !pages.browser.isLoading }
+        XCTAssertEqual(pages.pageURL(for: first), second.url)
+        pages.browser.load(URL(string: "about:blank")!)
+        try await wait { pages.browser.url?.scheme == "about" }
+        XCTAssertNil(pages.pageURL(for: first))
+    }
+
+    func testPageURLFallsBackAfterConnectionFailure() async throws {
+        let server = try await LocalPages.start([:])
+        let article = target(1, server)
+        server.stop()
+        let pages = pages()
+        await pages.show(article, next: [])
+        try await wait { pages.browser.message != nil }
+        XCTAssertNil(pages.browser.url)
+        XCTAssertEqual(pages.pageURL(for: article), article.url)
+    }
+
     private func pages(delay: Duration = .milliseconds(10), settleCheck: Duration = .milliseconds(20)) -> ArticlePages {
         ArticlePages(dataStore: .nonPersistent(), openDelay: delay,
                      settleCheck: settleCheck, settleLimit: .seconds(3))

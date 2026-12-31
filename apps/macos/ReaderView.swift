@@ -5,15 +5,18 @@ import ReaderCore
 
 struct ReaderView: View {
     let model: ReaderModel
+    let handoff: PageHandoff
     let blocker: AdBlocker
     @State private var pages: ArticlePages
-    init(model: ReaderModel, blocker: AdBlocker, dataStore: WKWebsiteDataStore) {
+    init(model: ReaderModel, blocker: AdBlocker, dataStore: WKWebsiteDataStore, handoff: PageHandoff) {
+        self.handoff = handoff
         self.model = model
         self.blocker = blocker
         _pages = State(initialValue: ArticlePages(dataStore: dataStore, extensions: blocker))
     }
     @AppStorage("loadsNextArticleAhead") private var loadsNextArticleAhead = true
     private var browser: Browser { pages.browser }
+    private var pageURL: URL? { pages.pageURL(for: selection.current) }
     private var openedID: Int? { pages.openedID }
     private struct Selection: Equatable {
         let current: ArticlePages.Target?
@@ -237,6 +240,8 @@ struct ReaderView: View {
                 case .previous: await model.selectPrevious()
                 case .reload: await model.reload()
                 case .toggleRead: model.toggleRead()
+                case .openInBrowser:
+                    if let pageURL { handoff.openInBrowser(pageURL) }
                 }
             }
         })
@@ -249,6 +254,7 @@ struct ReaderView: View {
         .task(id: Loading(selection: selection, aheadRevision: pages.aheadRevision)) {
             await pages.show(selection.current, next: selection.next)
         }
+        .focusedSceneValue(\.pageURL, pageURL)
         .onChange(of: blocker.rulesRevision) { pages.reopenAhead() }
     }
 

@@ -53,6 +53,13 @@ final class ArticlePages {
 
     deinit { memoryPressure?.cancel() }
 
+    func pageURL(for article: Target?) -> URL? {
+        guard let article else { return nil }
+        // Follow in-page navigation; use the article URL after a failed load or while the previous article is still open.
+        let url = openedID == article.id ? browser.url ?? article.url : article.url
+        return isWebPageURL(url) ? url : nil
+    }
+
     func memoryPressureChanged(_ event: DispatchSource.MemoryPressureEvent) {
         if event.contains(.critical) {
             aheadLimit = 0

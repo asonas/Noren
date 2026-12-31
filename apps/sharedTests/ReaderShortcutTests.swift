@@ -10,11 +10,13 @@ final class ReaderShortcutTests: XCTestCase {
         XCTAssertEqual(key("k"), .previous)
         XCTAssertEqual(key("r"), .reload)
         XCTAssertEqual(key("m"), .toggleRead)
-        for text in ["J", "K", "R", "f", ";", ""] { XCTAssertNil(key(text)) }
+        XCTAssertEqual(key(";"), .openInBrowser)
+        for text in ["J", "K", "R", "f", ""] { XCTAssertNil(key(text)) }
         for index in 0..<6 {
             var flags = [false, true, false, false, false, false]
             flags[index].toggle()
             XCTAssertNil(key("j", flags))
+            XCTAssertNil(key(";", flags))
         }
     }
 }

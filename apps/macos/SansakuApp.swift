@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 
 @main struct SansakuApp: App {
+    private let handoff = PageHandoff()
     @State private var updater = AppUpdater()
     @State private var connection = Connection()
     @State private var didRestore = false
@@ -19,7 +20,7 @@ import WebKit
     var body: some Scene {
         Window("Noren", id: "reader") {
             Group {
-                if let model = connection.model { ReaderView(model: model, blocker: blocker, dataStore: Self.articleDataStore).id(ObjectIdentifier(model)) }
+                if let model = connection.model { ReaderView(model: model, blocker: blocker, dataStore: Self.articleDataStore, handoff: handoff).id(ObjectIdentifier(model)) }
                 else { ConnectionView(connection: connection) }
             }
             .frame(minWidth: 900, minHeight: 560)
@@ -36,10 +37,8 @@ import WebKit
                 Button("アップデートを確認…") { updater.checkForUpdates() }
                     .disabled(!updater.canCheckForUpdates)
             }
-            CommandGroup(after: .newItem) {
-                Button("一覧を読み直す") { Task { await connection.model?.reload() } }
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(connection.model == nil)
+            PageCommands(handoff: handoff, canReload: connection.model != nil) {
+                Task { await connection.model?.reload() }
             }
         }
         Settings {

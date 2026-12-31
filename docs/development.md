@@ -19,7 +19,7 @@ macOS 15 以上、Xcode、mise、XcodeGen 2.46 以上、Node.js が必要。
 - `mise run build:noren`: アイコンを組み込んだ `build/derived.noindex/Build/Products/Release/Noren.app` を作る。旧コマンドの `mise run build:sansaku` も使える。
 - `mise run run:local`: 使い捨ての konpeito と、localhost にだけつながる確認用の NorenLocal を起動する。本物の Noren の接続とログインには触れない。
 - `mise run build:login-check`: Release を `build/` に作る。
-- `mise run test:shared`: URL 入力とサイトデータ削除、接続先を変えた時のトークンの扱いのテストを実行する。
+- `mise run test:shared`: URL 入力とサイトデータ削除、接続先を変えた時のトークンの扱い、キー操作と既定のブラウザに渡す URL のテストを実行する。
 - `mise run test:core`: API と一覧モデル、Keychain のテストを実行する。
 - `mise run test:konpeito`: 手元の konpeito のコピーを起動して core をテストする。既定の参照元は `~/ghq/github.com/shikakun/konpeito`。依存関係をインストール済みのコピーを用意し、別の場所なら `KONPEITO_SOURCE` で指定する。DB は `build/local-konpeito` 内に作り直す。
 - `mise run check:login-persistence`: localhost だけで、通常終了と強制終了を各 3 回確認する。試行ごとに一時ホームを使い、終了時に片付ける。

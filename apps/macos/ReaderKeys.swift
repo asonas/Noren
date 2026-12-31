@@ -42,6 +42,8 @@ struct ReaderKeys: NSViewRepresentable {
                 nativeInput: responder is NSText || responder is NSTextView,
                 markedText: marked, webInput: self.browser?.isEditing ?? false
             ) else { return false }
+            // Holding the key must not open duplicate tabs for the same page.
+            if action == .openInBrowser && event.isARepeat { return true }
             self.perform?(action)
             return true
         }
