@@ -64,9 +64,13 @@ import WebKit
 struct ConnectionView: View {
     @Bindable var connection: Connection
     @State private var confirmingForget = false
+    @FocusState private var urlFocused: Bool
     var body: some View {
         Form {
             TextField("konpeito の URL", text: $connection.urlText)
+                .focused($urlFocused)
+                // Not on every key: a half-typed URL would look like another server.
+                .onChange(of: urlFocused) { if !urlFocused { connection.checkDestination() } }
                 .onChange(of: connection.urlText) { connection.refreshSavedToken() }
             SecureField("アクセストークン", text: $connection.tokenText)
             if connection.hasSavedToken { Text("保存済み").foregroundStyle(.secondary) }

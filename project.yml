@@ -119,10 +119,16 @@ targets:
   SansakuSharedTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [apps/shared, apps/adblock, apps/sharedTests]
+    sources: [apps/shared, apps/adblock, apps/sharedTests, apps/macos/Connection.swift]
+    dependencies:
+      - package: SansakuCore
+        product: KonpeitoAPI
+      - package: SansakuCore
+        product: ReaderCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: as.ason.SansakuSharedTests
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) NOREN_LOCAL
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   Sansaku:

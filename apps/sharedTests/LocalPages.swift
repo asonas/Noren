@@ -14,7 +14,9 @@ final class LocalPages: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Noren.test.pages")
     private let lock = NSLock()
     private var received: [String] = []
+    private var receivedAuthorizations: [String] = []
     var paths: [String] { lock.withLock { received } }
+    var authorizations: [String] { lock.withLock { receivedAuthorizations } }
     private init(_ listener: NWListener, pages: [String: Page]) {
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
@@ -22,7 +24,14 @@ final class LocalPages: @unchecked Sendable {
             connection.start(queue: queue)
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [self] data, _, _, _ in
                 let path = String(decoding: data ?? Data(), as: UTF8.self).split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-                lock.withLock { received.append(path) }
+                let headers = String(decoding: data ?? Data(), as: UTF8.self).components(separatedBy: "\r\n\r\n")[0]
+                    .components(separatedBy: "\r\n").dropFirst()
+                let authorization = headers.first { $0.lowercased().hasPrefix("authorization:") }
+                    .map { String($0.dropFirst("authorization:".count)).trimmingCharacters(in: .whitespaces) }
+                lock.withLock {
+                    received.append(path)
+                    if let authorization { receivedAuthorizations.append(authorization) }
+                }
                 let page = pages[path] ?? Page(status: 404)
                 let location = page.location.map { "Location: \($0)\r\n" } ?? ""
                 let response = "HTTP/1.1 \(page.status) Test\r\n\(location)Content-Type: \(page.contentType)\r\nContent-Length: \(page.contentLength ?? page.body.utf8.count)\r\nConnection: close\r\n\r\n\(page.body)"

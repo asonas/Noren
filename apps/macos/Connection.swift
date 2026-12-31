@@ -44,6 +44,19 @@ func connectionMessage(_ error: Error) -> String {
     private let tokens = KonpeitoTokenStore()
     #endif
     private var revision = 0
+    // Where the token still in the field was sent, so it never goes to another server.
+    private var attemptedDestination: KonpeitoServer?
+
+    private func discardToken(unlessSentTo server: KonpeitoServer) {
+        guard let attemptedDestination, attemptedDestination != server else { return }
+        tokenText = ""
+        self.attemptedDestination = nil
+    }
+
+    func checkDestination() {
+        guard let server = try? KonpeitoServer(destinationOf: urlText) else { return }
+        discardToken(unlessSentTo: server)
+    }
 
     private func server(_ input: String) throws -> KonpeitoServer {
         let server = try KonpeitoServer(input)
@@ -76,9 +89,10 @@ func connectionMessage(_ error: Error) -> String {
         let server: KonpeitoServer
         do { server = try self.server(urlText) }
         catch { message = "konpeito の URL を確認してください"; return }
+        discardToken(unlessSentTo: server)
+        let entered = tokenText.trimmingCharacters(in: .whitespacesAndNewlines)
         let token: String
         do {
-            let entered = tokenText.trimmingCharacters(in: .whitespacesAndNewlines)
             token = entered.isEmpty ? (try tokens.load(for: server) ?? "") : entered
         } catch { message = "保存済みのトークンを読み取れません"; return }
         guard !token.isEmpty else {
@@ -94,6 +108,7 @@ func connectionMessage(_ error: Error) -> String {
         revision += 1
         let ticket = revision
         defer { isConnecting = false }
+        attemptedDestination = entered.isEmpty ? nil : server
         let client = KonpeitoClient(server: server, token: token)
         do {
             let bootstrap = try await client.bootstrap()
@@ -103,6 +118,7 @@ func connectionMessage(_ error: Error) -> String {
             hasSavedConnection = true
             urlText = server.origin.absoluteString
             tokenText = ""
+            attemptedDestination = nil
             hasSavedToken = true
             let reader = ReaderModel(client: client, bootstrap: bootstrap)
             model = reader
@@ -121,6 +137,7 @@ func connectionMessage(_ error: Error) -> String {
             model = nil
             urlText = ""
             tokenText = ""
+            attemptedDestination = nil
             hasSavedToken = false
             message = nil
         } catch { message = "接続を消せませんでした" }

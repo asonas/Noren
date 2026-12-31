@@ -7,17 +7,25 @@ public enum KonpeitoError: Error, Sendable, Equatable {
 public struct KonpeitoServer: Sendable, Hashable {
     public let origin: URL
     public init(_ input: String) throws {
+        try self.init(input, allowingPath: false)
+    }
+    public init(destinationOf input: String) throws {
+        try self.init(input, allowingPath: true)
+    }
+    private init(_ input: String, allowingPath: Bool) throws {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var parts = URLComponents(string: text.contains("://") ? text : "https://" + text),
               let scheme = parts.scheme?.lowercased(), let host = parts.host?.lowercased(),
               !host.isEmpty, !host.contains("%"),
               scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1"].contains(host)),
-              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
-              parts.path.isEmpty || parts.path == "/",
+              parts.user == nil, parts.password == nil,
+              allowingPath || (parts.query == nil && parts.fragment == nil && (parts.path.isEmpty || parts.path == "/")),
               parts.port == nil || (1...65535).contains(parts.port!) else { throw KonpeitoError.unreadableResponse }
         parts.scheme = scheme
         parts.host = host
         parts.path = ""
+        parts.query = nil
+        parts.fragment = nil
         if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
         guard let url = parts.url else { throw KonpeitoError.unreadableResponse }
         origin = url

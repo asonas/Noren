@@ -161,6 +161,23 @@ final class LocalHTTPServer: @unchecked Sendable {
         }
         XCTAssertEqual(try KonpeitoServer("EXAMPLE.invalid:443/").origin.absoluteString, "https://example.invalid")
     }
+    func testDestinationValidation() throws {
+        let server = try KonpeitoServer(destinationOf: "https://example.invalid")
+        for input in ["https://EXAMPLE.invalid", "https://example.invalid:443", "https://EXAMPLE.invalid:443/path?query=yes#part"] {
+            XCTAssertEqual(try KonpeitoServer(destinationOf: input), server)
+        }
+        XCTAssertEqual(try KonpeitoServer(destinationOf: "https://münchen.invalid"),
+                       try KonpeitoServer(destinationOf: "https://xn--mnchen-3ya.invalid"))
+        for (first, second) in [("http://localhost", "https://localhost"),
+                                ("https://first.invalid", "https://second.invalid"),
+                                ("http://localhost:4001", "http://localhost:4002")] {
+            XCTAssertNotEqual(try KonpeitoServer(destinationOf: first), try KonpeitoServer(destinationOf: second))
+        }
+        for input in ["", "http://", "http://[", "http://localhost:99999", "https://user@example.invalid/path"] {
+            XCTAssertThrowsError(try KonpeitoServer(destinationOf: input), input)
+        }
+        XCTAssertThrowsError(try KonpeitoServer("https://example.invalid/path"))
+    }
     func testRedirectNeverReachesSecondOrigin() async throws {
         let destination = try await LocalHTTPServer.start()
         defer { destination.stop() }
