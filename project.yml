@@ -119,7 +119,7 @@ targets:
   SansakuSharedTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [apps/shared, apps/adblock, apps/sharedTests, apps/macos/Connection.swift, apps/macos/ReaderView.swift, apps/macos/ReaderKeys.swift, apps/macos/ArticleRow.swift, apps/macos/FeedIcon.swift, apps/macos/PageCommands.swift]
+    sources: [apps/shared, apps/adblock, apps/sharedTests, apps/macos/Connection.swift, apps/macos/ReaderView.swift, apps/macos/ReaderKeys.swift, apps/macos/ArticleRow.swift, apps/macos/FeedIcon.swift, apps/macos/PageCommands.swift, apps/macos/PageAddress.swift]
     dependencies:
       - package: SansakuCore
         product: KonpeitoAPI

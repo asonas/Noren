@@ -220,11 +220,10 @@ struct ReaderView: View {
                         .help(blocker.isException(host) ? "このサイトでも広告をブロックする" : "このサイトでは広告をブロックしない")
                         .disabled(openedID == nil || openedID != model.selectedID)
                     }
-                    Text(openedID == model.selectedID ? (browser.url?.host ?? "") : "")
-                        .lineLimit(1).truncationMode(.middle)
+                    if let pageURL { PageAddress(url: pageURL, handoff: handoff) }
                     if browser.isLoading && openedID == model.selectedID { ProgressView().controlSize(.small) }
                     if let message = browser.message, openedID == model.selectedID {
-                        Text(message).foregroundStyle(.secondary).lineLimit(1)
+                        Text(message).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                     }
                     Spacer(minLength: 0)
                 }
