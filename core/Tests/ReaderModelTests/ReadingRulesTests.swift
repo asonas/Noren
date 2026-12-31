@@ -78,7 +78,7 @@ private actor RulesClient: KonpeitoReading {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let rules = try JSONDecoder().decode(ReadingRules.self, from: Data(contentsOf: root.appendingPathComponent("rules/reading.json")))
-        for scenario in rules.scenarios {
+        scenarios: for scenario in rules.scenarios {
             let stub = RulesClient(scenario.initial)
             let model = ReaderModel(client: stub, bootstrap: try await stub.bootstrap())
             await model.select(.unread)
@@ -94,7 +94,19 @@ private actor RulesClient: KonpeitoReading {
                 case "finishWrite": try await stub.finish(ruleError(step.result))
                 case "reload":
                     if step.pending == true { reload = Task { await model.reload() } }
-                    else { await model.reload() }
+                    else {
+                        var finished = false
+                        Task { await model.reload(); finished = true }
+                        let deadline = ContinuousClock.now + .seconds(5)
+                        while !finished && ContinuousClock.now < deadline {
+                            try await Task.sleep(for: .milliseconds(1))
+                        }
+                        guard finished else {
+                            XCTFail("\(label): reload timed out")
+                            await stub.cancelPending()
+                            continue scenarios
+                        }
+                    }
                 default: XCTFail("Unknown operation: \(step.op)")
                 }
                 for _ in 0..<200 { await Task.yield() }
