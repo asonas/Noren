@@ -113,6 +113,7 @@ internal static partial class Checks
     {
         if (Name == "credentials") { Credentials(); return; }
         if (Name == "no-runtime") { await NoRuntime(window); return; }
+        if (Name == "connection") { await ConnectionToken(window); return; }
         using var server = new LocalServer { PageKind = Environment.GetEnvironmentVariable("NOREN_SWITCH_PAGES") == "late" ? "late" : "plain" };
         if (Name == "sidebar") server.AutoMarkRead = false;
         window.Connection.UrlText = server.Origin.AbsoluteUri;

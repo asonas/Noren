@@ -23,6 +23,11 @@ internal sealed partial class ConnectionView : Grid
     private readonly ProgressRing progress = new() { Width = 20, Height = 20 };
     private bool updating;
     internal bool CanClose { set => close.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
+#if NOREN_LOCAL
+    internal TextBox UrlField => url;
+    internal PasswordBox TokenField => token;
+    internal Button ConnectButton => connect;
+#endif
     internal ConnectionView(Connection connection, Action onClose)
     {
         this.connection = connection;
@@ -55,7 +60,9 @@ internal sealed partial class ConnectionView : Grid
         Loaded += (_, _) => FocusUrl();
         saved.Style = (Style)Application.Current.Resources["SecondaryText"];
         error.Style = (Style)Application.Current.Resources["ErrorText"];
-        url.TextChanged += (_, _) => { if (!updating) connection.UrlText = url.Text; };
+        url.TextChanged += (_, _) => { if (!updating) SyncUrl(); };
+        url.LostFocus += (_, _) => { SyncUrl(); connection.CheckDestination(); };
+        connection.TokenDiscarded += () => token.Password = "";
         url.KeyDown += async (_, args) => { if (args.Key == VirtualKey.Enter) { args.Handled = true; await Connect(); } };
         token.KeyDown += async (_, args) => { if (args.Key == VirtualKey.Enter) { args.Handled = true; await Connect(); } };
         connect.Click += async (_, _) => await Connect();
@@ -89,9 +96,14 @@ internal sealed partial class ConnectionView : Grid
         AutomationProperties.SetName(dialog, title);
         return dialog;
     }
+    private void SyncUrl()
+    {
+        if (connection.UrlText != url.Text) connection.UrlText = url.Text;
+    }
     private async Task Connect()
     {
         if (connection.IsConnecting) return;
+        SyncUrl();
         await connection.Connect(token.Password);
         if (connection.Model is not null && connection.Message is null) token.Password = "";
     }

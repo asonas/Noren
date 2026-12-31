@@ -35,6 +35,7 @@ Visual Studio、開発者モード、パッケージの登録は要らない。
 | `inputs` | `rules/input-focus.json` の入力欄の見分け方 |
 | `responses` | `rules/reading.json` の応答と、既読になる時と、ならない時 |
 | `credentials` | 資格情報マネージャーへの保存と削除 (試験用の名前だけを使う) |
+| `connection` | 接続に失敗した後、別の接続先に変えると入力したトークンが消え、同じ接続先なら残る事 |
 | `login-set`、`login-show` | cookie が次の起動でも残る事。この順に、同じ `NOREN_DATA` で動かす |
 | `switch` | 記事を切り替えた時刻の記録。画面のコマは外の道具で数える。`NOREN_SWITCH_PAGES=late` で、中身が 300 ミリ秒遅れるページになる |
 | `browser` | 新しい窓、ダウンロード、外のアプリ、ダイアログ、ページが落ちた時など 12 件。`NOREN_ONLY` に名前をコンマで並べると、その分だけ動かす |

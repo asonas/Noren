@@ -38,6 +38,7 @@ public sealed class Connection
     private Owned? pending;
     private int revision;
     private string urlText;
+    private Uri? attemptedDestination;
     public Connection(ITokenStore tokens, IServerSetting setting,
         Func<KonpeitoServer, string, IKonpeitoClient> createClient, bool localOnly = false)
     {
@@ -57,6 +58,23 @@ public sealed class Connection
     public bool HasSavedToken { get; private set; }
     public bool HasSavedConnection { get; private set; }
     public event Action? Changed;
+    public event Action? TokenDiscarded;
+    private bool DiscardToken(Uri destination)
+    {
+        // IdnHost, because the same host can be typed in Unicode or in Punycode.
+        if (attemptedDestination is not { } attempted || (attempted.Scheme, attempted.IdnHost, attempted.Port) ==
+            (destination.Scheme, destination.IdnHost, destination.Port)) return false;
+        attemptedDestination = null;
+        TokenDiscarded?.Invoke();
+        return true;
+    }
+    public void CheckDestination()
+    {
+        Uri destination;
+        try { destination = KonpeitoServer.ReadOrigin(urlText, true); }
+        catch { return; }
+        DiscardToken(destination);
+    }
     private void Notify() => Changed?.Invoke();
     private KonpeitoServer Server(string text)
     {
@@ -81,6 +99,8 @@ public sealed class Connection
         KonpeitoServer server;
         try { server = Server(urlText); }
         catch { Message = "konpeito の URL を確認してください"; Notify(); return; }
+        if (DiscardToken(server.Origin)) token = "";
+        var enteredToken = token.Trim().Length > 0;
         try { token = token.Trim(); if (token.Length == 0) token = tokens.Load(server) ?? ""; }
         catch { Message = "保存済みのトークンを読み取れません"; Notify(); return; }
         if (token.Length == 0) { Message = "アクセストークンを入力してください"; Notify(); return; }
@@ -94,6 +114,7 @@ public sealed class Connection
         try
         {
             if (ticket != revision) return;
+            attemptedDestination = enteredToken ? server.Origin : null;
             candidate = new(createClient(server, token));
             pending = candidate;
             var bootstrap = await candidate.Bootstrap();
@@ -127,6 +148,7 @@ public sealed class Connection
             previous?.Dispose(); Notify();
             if (ticket != revision) return;
             await reader.Select(ItemScope.Unread);
+            if (ticket == revision) attemptedDestination = null;
         }
         catch (Exception error)
         {
@@ -145,6 +167,7 @@ public sealed class Connection
     public void Forget()
     {
         revision++; IsConnecting = false;
+        attemptedDestination = null;
         client?.Dispose(); client = null; Model = null;
         pending?.Dispose(); pending = null;
         try

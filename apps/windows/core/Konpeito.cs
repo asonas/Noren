@@ -19,6 +19,10 @@ public sealed record KonpeitoServer
     public Uri Origin { get; }
     public KonpeitoServer(string input)
     {
+        Origin = ReadOrigin(input, false);
+    }
+    internal static Uri ReadOrigin(string input, bool allowPath)
+    {
         var text = input.Trim();
         if (!text.Contains("://", StringComparison.Ordinal)) text = "https://" + text;
         var authorityEnd = text.IndexOfAny(['/', '?', '#'], text.IndexOf("://", StringComparison.Ordinal) + 3);
@@ -26,11 +30,11 @@ public sealed record KonpeitoServer
             : text[(text.IndexOf("://", StringComparison.Ordinal) + 3)..authorityEnd];
         var tail = authorityEnd < 0 ? "" : text[authorityEnd..];
         if (authority.Contains('@') || authority.Contains('%') || authority.Contains('\\') ||
-            (tail != "" && tail != "/") || !Uri.TryCreate(text, UriKind.Absolute, out var uri) ||
+            (!allowPath && tail != "" && tail != "/") || !Uri.TryCreate(text, UriKind.Absolute, out var uri) ||
             uri.Host.Length == 0 || uri.Port is < 1 or > 65535 ||
             !(uri.Scheme == "https" || uri.Scheme == "http" && uri.Host is "localhost" or "127.0.0.1"))
             throw new KonpeitoException(KonpeitoError.UnreadableResponse);
-        Origin = new UriBuilder(uri) { Path = "", Query = "", Fragment = "", Port = uri.IsDefaultPort ? -1 : uri.Port }.Uri;
+        return new UriBuilder(uri) { Path = "", Query = "", Fragment = "", Port = uri.IsDefaultPort ? -1 : uri.Port }.Uri;
     }
 }
 
