@@ -314,6 +314,23 @@ private actor Stub: KonpeitoReading {
         XCTAssertFalse(model.selectedArticle!.isRead)
         XCTAssertEqual(model.writeError, .httpStatus(403))
     }
+    func testReleasedModelDoesNotResendDeferredRead() async throws {
+        let stub = Stub()
+        var model: ReaderModel? = try await readingModel(stub, retryDelay: .milliseconds(500))
+        model?.markDisplayed(2)
+        let sent = try await poll { await stub.readCalls.count == 1 }
+        XCTAssertTrue(sent)
+        guard sent else { return }
+        await stub.finishWrite(0, .rateLimited)
+        let failed = try await poll { model?.writeError == .rateLimited }
+        XCTAssertTrue(failed)
+        guard failed else { return }
+        // The app drops the model when the person changes the server.
+        model = nil
+        try await observeTimer()
+        let count = await stub.readCalls.count
+        XCTAssertEqual(count, 1)
+    }
     func testDeferredReadRetriesAfterTimerFiresWithoutDeferredWrites() async throws {
         let stub = Stub()
         let model = try await readingModel(stub, retryDelay: .milliseconds(500))
