@@ -1,10 +1,6 @@
 import WebKit
 import XCTest
 
-@MainActor final class VisibleWindow: NSWindow {
-    override var occlusionState: NSWindow.OcclusionState { .visible }
-}
-
 @MainActor final class FirstPaintTests: XCTestCase {
     func testFallbackDoesNotDisplayUntilStylesheetArrives() async throws {
         let server = try await LocalPages.start([
@@ -106,13 +102,7 @@ import XCTest
         XCTAssertTrue(condition())
     }
 
-    private func window() -> VisibleWindow {
-        let window = VisibleWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-                                   styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.orderFrontRegardless()
-        return window
-    }
+    private func window() -> QuietWindow { pageTestWindow(width: 400, height: 300, isKey: false) }
 
     func testWaitsForCSSAndPaintsEmptyBody() async throws {
         let server = try await LocalPages.start([

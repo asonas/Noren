@@ -307,12 +307,8 @@ final class ArticlePagesTests: XCTestCase {
         let reports = server.paths.filter { $0.hasPrefix("/state?") }
         XCTAssertTrue(reports.allSatisfy { $0.contains("audio=false&web=false") })
         await pages.show(target(2, server), next: [])
-        let window = VisibleWindow(contentRect: NSRect(x: 0, y: 0, width: 240, height: 160),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = pageTestWindow(ahead.pages.first, width: 240, height: 160, isKey: false)
         defer { window.close() }
-        window.contentView = ahead.pages.first
-        window.orderFrontRegardless()
         try await wait { server.paths.contains { $0.contains("audio=true&web=true") } }
     }
 }

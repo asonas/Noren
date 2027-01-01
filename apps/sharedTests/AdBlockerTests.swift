@@ -60,11 +60,8 @@ import XCTest
         let marker = try await ahead.evaluateJavaScript("document.documentElement.dataset.norenExtension") as? String
         XCTAssertEqual(marker, "yes")
         XCTAssertFalse(pages.ahead[0].browser.isPainted)
-        let window = VisibleWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-                                   styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = pageTestWindow(width: 400, height: 300, isKey: false)
         defer { window.close() }
-        window.orderFrontRegardless()
         let clock = ContinuousClock()
         let start = clock.now
         await pages.show(second, next: [])

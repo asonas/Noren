@@ -2,11 +2,6 @@ import AppKit
 import WebKit
 import XCTest
 
-@MainActor final class ReaderKeyWindow: NSWindow {
-    override var isKeyWindow: Bool { true }
-    override var occlusionState: NSWindow.OcclusionState { .visible }
-}
-
 @MainActor func readerKey(_ text: String = ";", repeat repeating: Bool = false,
                           modifiers: NSEvent.ModifierFlags = [], window: NSWindow) -> NSEvent {
     NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
@@ -40,13 +35,7 @@ import XCTest
         XCTAssertTrue(key.handle(readerKey(window: window)))
         XCTAssertEqual(actions, [.openInBrowser])
     }
-    private func window() -> ReaderKeyWindow {
-        let window = ReaderKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
-                                     styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.orderFrontRegardless()
-        return window
-    }
+    private func window() -> QuietWindow { pageTestWindow(width: 600, height: 400) }
 
     func testRepeatAndModifiers() {
         let window = window()

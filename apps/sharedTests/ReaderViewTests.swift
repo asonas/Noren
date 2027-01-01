@@ -78,7 +78,7 @@ private actor HandoffReader: KonpeitoReading {
     }
 
     private func withReader(model: ReaderModel, open: @escaping (URL) -> Void = { _ in },
-                            perform: (ReaderKeyWindow, NSView, URL) async throws -> Void) async throws {
+                            perform: (QuietWindow, NSView, URL) async throws -> Void) async throws {
         let suite = "Noren.HandoffTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.set(false, forKey: "blocksAds")
@@ -90,13 +90,9 @@ private actor HandoffReader: KonpeitoReading {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let handoff = PageHandoff(open: { url, _ in open(url) }, pasteboard: board)
-        let window = ReaderKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700),
-                                     styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: ReaderView(model: model, blocker: blocker, dataStore: dataStore, handoff: handoff)
             .defaultAppStorage(defaults))
-        window.contentView = host
-        window.orderFrontRegardless()
+        let window = pageTestWindow(host, width: 1000, height: 700)
         defer { window.contentView = nil; window.close() }
         try await perform(window, host, folder)
     }

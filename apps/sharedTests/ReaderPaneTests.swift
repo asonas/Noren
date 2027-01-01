@@ -33,8 +33,8 @@ private actor PaneReader: KonpeitoReading {
         return view.subviews.lazy.compactMap { self.descendant($0, type: type) }.first
     }
 
-    private func withPane(_ model: ReaderModel, loadsAhead: Bool = false,
-                          perform: @MainActor (ReaderKeyWindow, NSView, ReaderKeys.KeyView, NSPasteboard) async throws -> Void) async throws {
+    private func withPane(_ model: ReaderModel, loadsAhead: Bool = false, takesClicks: Bool = false,
+                          perform: @MainActor (QuietWindow, NSView, ReaderKeys.KeyView, NSPasteboard) async throws -> Void) async throws {
         let suite = "Noren.PaneTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.set(false, forKey: "blocksAds")
@@ -46,7 +46,7 @@ private actor PaneReader: KonpeitoReading {
         defer { board.releaseGlobally() }
         let host = NSHostingView(rootView: ReaderView(model: model, blocker: blocker, dataStore: store,
                                                     handoff: PageHandoff(pasteboard: board)).defaultAppStorage(defaults))
-        let window = pageTestWindow(host, width: 1200, height: 700)
+        let window = pageTestWindow(host, width: 1200, height: 700, takesClicks: takesClicks)
         defer { window.contentView = nil; window.close() }
         try await waitForReader { self.descendant(host, type: ReaderKeys.KeyView.self)?.browser?.isPainted == true }
         try await perform(window, host, try XCTUnwrap(descendant(host, type: ReaderKeys.KeyView.self)), board)
@@ -76,7 +76,7 @@ private actor PaneReader: KonpeitoReading {
         let model = ReaderModel(client: client)
         await model.reload()
         await model.selectArticle(1)
-        try await withPane(model) { window, host, key, board in
+        try await withPane(model, takesClicks: true) { window, host, key, board in
             let page = try XCTUnwrap(key.browser?.pages.first)
             try await waitForWrites(["1:true"], of: client)
             let list = try XCTUnwrap(descendant(host, type: NSTableView.self))
@@ -131,7 +131,7 @@ private actor PaneReader: KonpeitoReading {
         await model.reload()
         await model.selectArticle(1)
         await client.setOffline(true)
-        try await withPane(model, loadsAhead: true) { window, _, key, board in
+        try await withPane(model, loadsAhead: true, takesClicks: true) { window, _, key, board in
             let browser = try XCTUnwrap(key.browser)
             let page = try XCTUnwrap(browser.pages.first)
             @MainActor func openInPlaceAndGoBack() async throws {

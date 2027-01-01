@@ -49,6 +49,9 @@ import XCTest
         let window = pageTestWindow(article, width: 800, height: 600)
         defer { window.contentView = nil; window.close() }
         try await waitForReader { browser.isPainted && !browser.isLoading }
+        // Browser takes a page as painted after a second in any case, so ask whether the window really shows it.
+        let visibility = try await article.evaluateJavaScript("document.visibilityState") as? String
+        XCTAssertEqual(visibility, "visible")
         let top = try await openTestOverlay(article, browser: browser)
         window.contentView = top
         await browser.scrollPage(down: true)

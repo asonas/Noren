@@ -16,11 +16,7 @@ private struct FocusRule: Decodable {
             ("/\($0.offset)", LocalPages.Page(body: "<html><body>\($0.element.html)</body></html>"))
         }))
         defer { server.stop() }
-        let window = VisibleWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 400),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.makeKeyAndOrderFront(nil)
-        window.orderFrontRegardless()
+        let window = pageTestWindow(width: 500, height: 400, isKey: false)
         defer { window.close() }
         for (index, rule) in rules.enumerated() {
             let tracker = WebInputFocus()

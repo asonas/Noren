@@ -15,10 +15,8 @@ import XCTest
         let url = URL(string: "https://example.com/" + String(repeating: "%E6%97%A5", count: 100) + "?a=1&b=2#part")!
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        let window = ReaderKeyWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 30), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: PageAddress(url: url, handoff: PageHandoff(pasteboard: board)))
-        window.orderFrontRegardless()
+        let window = pageTestWindow(NSHostingView(rootView: PageAddress(url: url, handoff: PageHandoff(pasteboard: board))),
+                                    width: 300, height: 30, takesClicks: true)
         defer { window.contentView = nil; window.close() }
         window.contentView!.layoutSubtreeIfNeeded()
         await Task.yield()
