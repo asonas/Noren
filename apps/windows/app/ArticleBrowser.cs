@@ -76,7 +76,8 @@ internal sealed class ArticleBrowser : IArticlePage
                 requested = new Uri(args.Uri);
                 IsLoading = true;
                 HasCommitted = IsPainted = false;
-                IsShowingArticle = hasBody = true;
+                // Response classification may arrive after commit or paint.
+                IsShowingArticle = false; hasBody = true;
                 navigationFailed = false;
                 status = 0;
                 Error = null;
@@ -226,7 +227,7 @@ internal sealed class ArticleBrowser : IArticlePage
                     ids?.Add(id);
                     if (value.GetProperty("editing").GetBoolean()) editors.Add(id); else editors.Remove(id);
                     break;
-                case "painted" when ids is null && placed:
+                case "painted" when ids is null && placed && HasCommitted:
                     if (value.GetProperty("via").GetString() is not ("fcp" or "load")) break;
                     IsPainted = true;
                     Notify();

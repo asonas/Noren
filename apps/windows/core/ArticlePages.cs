@@ -24,7 +24,7 @@ public sealed class ArticlePages
 {
     public const int AheadCount = 2;
     public static readonly TimeSpan OpenDelay = TimeSpan.FromMilliseconds(200);
-    public static readonly TimeSpan DisplayedAfter = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan DisplayedAfter = TimeSpan.Zero;
     public static readonly TimeSpan KeepPreviousAhead = TimeSpan.FromMilliseconds(300);
     public static readonly TimeSpan KeepPrevious = TimeSpan.FromMilliseconds(500);
     public static readonly TimeSpan PaintFallback = TimeSpan.FromSeconds(1);
@@ -46,7 +46,6 @@ public sealed class ArticlePages
         public ArticleTarget Target { get; } = target;
         public IArticlePage Page { get; } = page;
         public CancellationTokenSource Life { get; } = new();
-        public CancellationTokenSource? DisplayWait;
         public Action? Handler;
         public bool Closed, Raising, CloseRequested, PaintWait, Fallback, Promoting, Displayed;
     }
@@ -73,7 +72,7 @@ public sealed class ArticlePages
 
     public Task Show(ArticleTarget? target, IReadOnlyList<ArticleTarget> next)
     {
-        Cancel(show); show = new();
+        Cancel(show); show = new(); var token = show.Token;
         if (target is null)
         {
             Cancel(selection); selection = new();
@@ -93,19 +92,17 @@ public sealed class ArticlePages
         if (this.target != target)
         {
             Cancel(selection); selection = new();
-            Cancel(current?.DisplayWait);
             if (current != shown) Release(current);
             current = null; this.target = target;
             if (!raising && shown is { } visible && visible.Target == target)
             {
                 Cancel(previousWait); previousWait = null; previousExpired = false;
                 current = visible;
-                Cancel(visible.DisplayWait); visible.DisplayWait = null;
                 visible.Displayed = false;
                 opening = Task.CompletedTask;
                 CheckDisplayed(visible);
                 Notify();
-                return Prefetch(opening, wanted, show.Token);
+                return Prefetch(opening, wanted, token);
             }
             if (shown is null) _ = Cover(true);
             var cached = ahead.FirstOrDefault(e => e.Target == target);
@@ -120,7 +117,7 @@ public sealed class ArticlePages
             opening = Open(target, cached, selection.Token);
             Notify();
         }
-        return Prefetch(opening, wanted, show.Token);
+        return Prefetch(opening, wanted, token);
     }
     private Entry? Create(ArticleTarget value, bool isAhead)
     {
@@ -255,22 +252,10 @@ public sealed class ArticlePages
     }
     private void CheckDisplayed(Entry entry)
     {
-        if (entry != current || entry != shown || !Read(() => entry.Page.IsShowingArticle))
-        { Cancel(entry.DisplayWait); entry.DisplayWait = null; return; }
-        if (entry.Displayed || entry.DisplayWait is not null) return;
-        entry.DisplayWait = CancellationTokenSource.CreateLinkedTokenSource(entry.Life.Token, selection.Token);
-        _ = CountDisplayed(entry, entry.DisplayWait.Token);
-    }
-    private async Task CountDisplayed(Entry entry, CancellationToken token)
-    {
-        try
-        {
-            await delay(DisplayedAfter, token);
-            if (token.IsCancellationRequested || entry != current || entry != shown || entry.Displayed ||
-                !Read(() => entry.Page.IsShowingArticle)) return;
-            entry.Displayed = true; Displayed?.Invoke(entry.Target.Id);
-        }
-        catch { }
+        if (entry.Displayed || entry != current || entry != shown ||
+            !Read(() => entry.Page.IsShowingArticle) || !Read(() => entry.Page.IsPainted)) return;
+        entry.Displayed = true;
+        try { Displayed?.Invoke(entry.Target.Id); } catch { }
     }
     private async Task Prefetch(Task open, ArticleTarget[] wanted, CancellationToken token)
     {
@@ -299,7 +284,7 @@ public sealed class ArticlePages
     {
         if (entry is null || entry.Closed) return;
         entry.CloseRequested = true;
-        Cancel(entry.Life); Cancel(entry.DisplayWait);
+        Cancel(entry.Life);
         if (entry.Raising) return; // A native presentation still owns this page until Raise returns.
         entry.Closed = true;
         try { entry.Page.Changed -= entry.Handler; } catch { }

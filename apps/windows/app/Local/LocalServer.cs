@@ -152,6 +152,18 @@ internal sealed partial class LocalServer : IDisposable
                 type = "application/json";
                 output = "{}"u8.ToArray();
             }
+            else if (path == "/white-start")
+                output = "<!doctype html><p>Before redirect</p><script>location.replace('/white-target')</script>"u8.ToArray();
+            else if (path == "/white-target")
+            {
+                await Task.Delay(500, stop.Token);
+                output = "<!doctype html><link rel=stylesheet href=/white.css><p>Painted article</p>"u8.ToArray();
+            }
+            else if (path == "/white.css")
+            {
+                await Task.Delay(2000, stop.Token);
+                type = "text/css"; output = "body{color:#355c72}"u8.ToArray();
+            }
             else if (path == "/response")
             {
                 int.TryParse(Query(uri, "status"), out status);

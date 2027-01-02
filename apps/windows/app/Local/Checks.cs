@@ -264,13 +264,35 @@ internal static partial class Checks
         while (server.Reads.TryDequeue(out _)) { }
         reader.ManualPages = false;
         await reader.Model.SelectArticle(40);
-        await Until(() => reader.Pages.ShownId == 40);
+        await Until(() => reader.Pages.ShownId == 40 && reader.Pages.Shown?.IsPainted == true);
         await Task.Delay(100);
         await reader.Model.SelectArticle(41);
         await Until(() => reader.Pages.ShownId == 41);
         await Task.Delay(1200);
-        Assert(!server.Reads.Contains(40), "left-before-one-second");
+        Assert(server.Reads.Contains(40), "left-right-after-display");
         Assert(!server.Reads.Contains(42) && !server.Reads.Contains(43), "ahead-never-read");
+        await reader.Model.SelectArticle(20);
+        await reader.Model.SelectArticle(21);
+        await Until(() => reader.Pages.ShownId == 21 && reader.Pages.Shown?.IsPainted == true);
+        Assert(!server.Reads.Contains(20) && !reader.Model.Items.First(a => a.Id == 20).IsRead, "skipped-before-display");
+        reader.ManualPages = true;
+        await reader.Model.SelectArticle(30);
+        bool premature = false;
+        void Watch()
+        {
+            if (reader.Pages.Current is { IsPainted: false } && reader.Model.SelectedArticle?.IsRead == true) premature = true;
+        }
+        reader.Pages.Changed += Watch;
+        try
+        {
+            var white = reader.Pages.Show(new ArticleTarget(30, server.Url("/white-start")), []);
+            await Until(() => reader.Pages.ShownId == 30 && reader.Pages.Shown?.HasCommitted == true);
+            Assert(reader.Pages.Shown!.IsPainted == false && !server.Reads.Contains(30) && !premature, "white-until-painted");
+            await Until(() => reader.Pages.Shown?.IsPainted == true && server.Reads.Contains(30));
+            Assert(!premature && reader.Model.SelectedArticle!.IsRead, "read-once-painted");
+            await white;
+        }
+        finally { reader.Pages.Changed -= Watch; reader.ManualPages = false; }
     }
     internal static bool Post(MainWindow window, ushort key, uint? scanOverride = null)
     {

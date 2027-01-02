@@ -63,6 +63,7 @@ internal sealed class FakeStage : IPageStage
     public TaskCompletionSource? PendingRaise;
     public TaskCompletionSource? PendingCover;
     public bool ThrowCreate { get; set; }
+    public bool ResetPaintOnPlace { get; set; }
     public bool ThrowPlace { get; set; }
     public bool ThrowRaise { get; set; }
     public bool ThrowCover { get; set; }
@@ -75,7 +76,7 @@ internal sealed class FakeStage : IPageStage
         Pages.Add(page); Ahead.Add(ahead); return page;
     }
     public void Place(IArticlePage page)
-    { Placed.Add(page); if (ThrowPlace) throw new InvalidOperationException(); }
+    { Placed.Add(page); if (ResetPaintOnPlace) ((FakePage)page).IsPainted = false; if (ThrowPlace) throw new InvalidOperationException(); }
     public async Task Raise(IArticlePage page)
     {
         Log.Add("raise start");
@@ -95,6 +96,84 @@ internal sealed class FakeStage : IPageStage
 public sealed class ArticlePagesTests
 {
     private static ArticleTarget Target(int id) => new(id, new Uri($"https://example.invalid/{id}"));
+    [TestMethod]
+    public void DisplayIsSynchronousAndFastSelectionsCountOnlyShownPages()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay); var seen = new List<int>(); pages.Displayed += seen.Add;
+        _ = pages.Show(Target(1), [Target(2), Target(3)]); clock.Advance(200);
+        stage.Pages[0].Change(); CollectionAssert.AreEqual(new[] { 1 }, seen);
+        clock.Advance(500); stage.Pages[1].Change(); clock.Advance(500); stage.Pages[2].Change();
+        _ = pages.Show(Target(2), [Target(3)]); CollectionAssert.AreEqual(new[] { 1, 2 }, seen);
+        _ = pages.Show(Target(3), []); CollectionAssert.AreEqual(new[] { 1, 2, 3 }, seen);
+        _ = pages.Show(Target(4), []); _ = pages.Show(Target(5), []); clock.Advance(200);
+        var stale = stage.Pages[^1]; var late = stale.CapturedChanged;
+        _ = pages.Show(Target(6), []); stale.Change(); late?.Invoke();
+        CollectionAssert.AreEqual(new[] { 1, 2, 3 }, seen); pages.Close();
+    }
+    [TestMethod]
+    public void WhiteFallbackWaitsForPaintOrStaysUnreadWhenLeft()
+    {
+        foreach (var leave in new[] { false, true })
+        {
+            using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+            var pages = new ArticlePages(stage, clock.Delay); int count = 0; pages.Displayed += _ => count++;
+            _ = pages.Show(Target(1), []); clock.Advance(200); var page = stage.Pages[0];
+            page.Change(painted: false); clock.Advance(1000);
+            Assert.AreSame(page, pages.Shown); Assert.IsFalse(stage.Covered); Assert.AreEqual(0, count);
+            if (leave) _ = pages.Show(Target(2), []);
+            page.Change(); Assert.AreEqual(leave ? 0 : 1, count); pages.Close();
+        }
+    }
+    [TestMethod]
+    public void NavigationDuringRaiseWaitsForNewDocumentAndSuccessfulRetry()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay); int count = 0; pages.Displayed += _ => count++;
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.PendingRaise = new();
+        var page = stage.Pages[0]; page.Change(); page.Change(committed: false, painted: false, readable: false);
+        stage.PendingRaise.SetResult(); pump.Drain(); Assert.AreEqual(0, count);
+        page.Change(readable: false); Assert.AreEqual(0, count);
+        page.Change(committed: false, painted: false); Assert.AreEqual(0, count);
+        page.Change(painted: false); Assert.AreEqual(0, count);
+        page.Change(); Assert.AreEqual(1, count);
+        page.Change(readable: false); page.Change(committed: false, painted: false); page.Change();
+        Assert.AreEqual(1, count); pages.Close();
+    }
+    [TestMethod]
+    public void LeavingPendingRaiseNeverDisplaysStalePage()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay); int count = 0; pages.Displayed += _ => count++;
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.PendingRaise = new(); stage.Pages[0].Change();
+        _ = pages.Show(Target(2), []); stage.PendingRaise.SetResult(); pump.Drain();
+        Assert.AreEqual(0, count); pages.Close();
+    }
+    [TestMethod]
+    public void ReentrantDisplayKeepsPrefetchSerial()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay); int count = 0;
+        pages.Displayed += id => { count++; _ = pages.Show(Target(1), [Target(3), Target(4)]); };
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        _ = pages.Show(Target(4), []); clock.Advance(100);
+        _ = pages.Show(Target(1), [Target(2), Target(3)]);
+        Assert.AreEqual(2, count); Assert.AreSame(stage.Pages[0], pages.Shown);
+        clock.Advance(500); Assert.AreEqual(2, stage.Pages.Count); Assert.AreEqual(Target(3).Url, stage.Pages[1].Url);
+        clock.Advance(1000); Assert.AreEqual(2, stage.Pages.Count);
+        stage.Pages[1].Change(); clock.Advance(500); Assert.AreEqual(3, stage.Pages.Count); Assert.AreEqual(Target(4).Url, stage.Pages[2].Url);
+        stage.Pages[2].Change(); clock.Advance(1000); Assert.AreEqual(3, stage.Pages.Count); pages.Close();
+    }
+    [TestMethod]
+    public void SubscriberFailureDoesNotCloseDisplayedPage()
+    {
+        using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
+        var pages = new ArticlePages(stage, clock.Delay); int count = 0;
+        pages.Displayed += _ => { count++; throw new InvalidOperationException(); };
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        Assert.AreEqual(1, count); Assert.AreSame(stage.Pages[0], pages.Shown); Assert.AreEqual(0, stage.Pages[0].Closes);
+        stage.Pages[0].Change(); Assert.AreEqual(1, count); pages.Close();
+    }
     [TestMethod]
     public void PreviousDeadlineWaitsForCoverPresentation()
     {
@@ -188,11 +267,12 @@ public sealed class ArticlePagesTests
         var pages = new ArticlePages(stage, clock.Delay);
         var displayed = new List<int>(); pages.Displayed += displayed.Add;
         _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
-        clock.Advance(1000); CollectionAssert.AreEqual(new[] { 1 }, displayed);
+        CollectionAssert.AreEqual(new[] { 1 }, displayed);
         var original = stage.Pages[0];
         _ = pages.Show(Target(2), []); clock.Advance(away);
         int count = stage.Pages.Count, logCount = stage.Log.Count;
         var back = pages.Show(Target(1), [Target(3), Target(4)]);
+        CollectionAssert.AreEqual(new[] { 1, 1 }, displayed);
         Assert.AreSame(original, pages.Current); Assert.AreSame(original, pages.Shown);
         Assert.AreEqual(count, stage.Pages.Count); Assert.AreEqual(1, original.Loads);
         Assert.AreEqual(0, stage.Placed.Count);
@@ -203,7 +283,7 @@ public sealed class ArticlePagesTests
         clock.Advance(1);
         Assert.AreEqual(Target(3).Url, stage.Pages[^1].Url);
         stage.Pages[^1].Change();
-        clock.Advance(499); Assert.AreEqual(1, displayed.Count);
+        clock.Advance(499); Assert.AreEqual(2, displayed.Count);
         clock.Advance(1); CollectionAssert.AreEqual(new[] { 1, 1 }, displayed);
         Assert.AreEqual(Target(4).Url, stage.Pages[^1].Url); pump.Complete(back);
         clock.Advance(10000);
@@ -245,8 +325,8 @@ public sealed class ArticlePagesTests
             var show = pages.Show(Target(1), []); clock.Advance(200); pump.Complete(show);
             // The native page owns response classification; core must respect its result.
             stage.Pages[0].Change(readable: response.GetProperty("readable").GetBoolean());
-            clock.Advance(999); Assert.AreEqual(0, displayed.Count);
-            clock.Advance(1);
+            Assert.AreEqual(response.GetProperty("readable").GetBoolean() ? 1 : 0, displayed.Count);
+            clock.Advance(5000);
             Assert.AreEqual(response.GetProperty("readable").GetBoolean() ? 1 : 0, displayed.Count);
             pages.Close();
         }
@@ -314,12 +394,12 @@ public sealed class ArticlePagesTests
         _ = pages.Show(Target(1), []); clock.Advance(100); _ = pages.Show(Target(1), [Target(2)]);
         clock.Advance(100); Assert.AreEqual(1, stage.Pages.Count); stage.Pages[0].Change();
         clock.Advance(600); _ = pages.Show(Target(1), []);
-        clock.Advance(399); Assert.AreEqual(0, displayed.Count);
+        clock.Advance(399); Assert.AreEqual(1, displayed.Count);
         clock.Advance(1); CollectionAssert.AreEqual(new[] { 1 }, displayed);
         stage.Pages[0].Change(); clock.Advance(2000); Assert.AreEqual(1, displayed.Count);
         _ = pages.Show(Target(2), []); clock.Advance(200); stage.Pages[^1].Change();
         clock.Advance(999); _ = pages.Show(Target(3), []); clock.Advance(1);
-        Assert.AreEqual(1, displayed.Count); pages.Close();
+        Assert.AreEqual(2, displayed.Count); pages.Close();
     }
     [TestMethod]
     public void AheadLoadsSeriallyAndReusesUncommittedPageWithoutDelay()
@@ -396,9 +476,9 @@ public sealed class ArticlePagesTests
     {
         using var pump = new Pump(); var clock = new ManualClock(pump); var stage = new FakeStage();
         var pages = new ArticlePages(stage, clock.Delay); var count = 0; pages.Displayed += _ => count++;
-        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change();
+        _ = pages.Show(Target(1), []); clock.Advance(200); stage.Pages[0].Change(readable: false);
         clock.Advance(900); stage.Pages[0].Change(readable: false); clock.Advance(200);
-        Assert.AreEqual(0, count); stage.Pages[0].Change(); clock.Advance(999); Assert.AreEqual(0, count);
+        Assert.AreEqual(0, count); stage.Pages[0].Change(); Assert.AreEqual(1, count); clock.Advance(999); Assert.AreEqual(1, count);
         clock.Advance(1); Assert.AreEqual(1, count); stage.Pages[0].Change(readable: false);
         stage.Pages[0].Change(); clock.Advance(2000); Assert.AreEqual(1, count); pages.Close();
     }
